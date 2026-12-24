@@ -1,8 +1,8 @@
-# Asma Turki Home: store redesign
+# بيت المقاس (Bayt Al-Maqas): store concept
 
-Arabic, right-to-left storefront concept for [asmaturkihome.com](https://asmaturkihome.com/) with a built-in room planner.
+Arabic, right-to-left furniture storefront concept with a built-in room planner. "Bayt Al-Maqas" is a working name.
 
-Independent sales concept, not the merchant's official site. Product photos, names and prices belong to Asma Turki Home and were read from its public pages on 2026-12-24.
+Design concept, not a real shop. Product photos, names and prices belong to [Asma Turki Home](https://asmaturkihome.com/) and were read from its public pages on 2026-12-24.
 
 ## Run it
 

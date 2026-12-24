@@ -55,3 +55,6 @@ svg text{font-family:'Readex Pro',Tahoma,sans-serif}.nv{vector-effect:non-scalin
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 body.emb #home{grid-template:auto/1fr}body.emb #home figure,body.emb #b-review{display:none}body.emb h1{font-family:Markazi,serif;font-weight:500;font-size:clamp(44px,6vw,72px);line-height:1.05}body.emb #home main{max-width:760px;margin:auto}
 @media(min-width:701px){body.emb header #h-home{display:none}}
+.wm{display:inline-block;font:600 27px/1 Markazi,serif;white-space:nowrap;color:#22383d;border:solid #85602a;border-width:2px 2px 0;border-image:linear-gradient(#85602a 0 0) 1;padding:9px 7px 0;position:relative;clip-path:polygon(0 0,100% 0,100% 9px,calc(100% - 3px) 9px,calc(100% - 3px) 100%,3px 100%,3px 9px,0 9px)}
+header .wm{font-size:22px}
+body:not(.emb) #b-leave{display:none}
