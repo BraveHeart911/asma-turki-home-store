@@ -2,7 +2,7 @@
 
 Arabic, right-to-left storefront concept for [asmaturkihome.com](https://asmaturkihome.com/) with a built-in room planner.
 
-Independent sales concept, not the merchant's official site. Product photos, names and prices belong to Asma Turki Home and were read from its public pages on 2026-12-24. Keep this repository private until the merchant agrees to a pilot.
+Independent sales concept, not the merchant's official site. Product photos, names and prices belong to Asma Turki Home and were read from its public pages on 2026-12-24.
 
 ## Run it
 
