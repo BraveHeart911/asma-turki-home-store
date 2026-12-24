@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>مخطط بيتك</title>
+<meta name="claude:search" content="Arabic, right-to-left home planner prototype. A shopper uploads a floor plan or room photo, or enters measurements, then places real Asma Turki Home products at true size, checks fit, rearranges the room for guests, compares budget and delivery time, and exports a shopping list. Deep green canvas with a white room drawing. Also: room planner, floor plan furniture tool, majlis planner.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="home">
+  <figure><img src="img/hero.webp" alt="كنبة ميونخ الجانبية في معرض أسما تركي هوم"><figcaption>كنبة ميونخ الجانبية · صورة المتجر الأصلية</figcaption></figure>
+  <main>
+    <h1>وش ودّك تغيّر في بيتك؟</h1>
+    <div class="ways">
+      <label class="way"><input type="file" id="f-plan" accept="application/pdf,image/jpeg,image/png" hidden><b>ارفع مخطط بيتك</b><span>PDF أو صورة. حدّد طول جدار واحد ونضبط المقياس كله.</span></label>
+      <label class="way"><input type="file" id="f-photo" accept="image/*" hidden><b>صوّر مساحتك</b><span>شوف اللوحة أو الشجرة على صورة غرفتك نفسها.</span></label>
+      <button class="way" id="b-dims"><b>ابدأ بالمقاسات</b><span>اكتب الطول والعرض وجرّب خلال ثواني.</span></button>
+    </div>
+    <div id="saved"></div>
+    <p class="fine"><button class="link" id="b-tour">شغّل عرض المالك، 45 ثانية</button><button class="link" id="b-review">شاشة المراجعة</button></p>
+    <p class="fine">نموذج مستقل للعرض على أسما تركي هوم، وليس موقع المتجر. صورك ومخططاتك تبقى على جهازك.</p>
+  </main>
+</div>
+<div id="cap" hidden></div>
+<div id="app" hidden>
+  <header>
+    <button id="h-home" aria-label="الرئيسية"><img src="img/logo.webp" alt="Asma Turki Home"></button>
+    <select id="h-room" aria-label="الغرفة"></select>
+    <div class="seg" id="h-mode" role="group" aria-label="ترتيب الغرفة"><button data-m="daily">يومي</button><button data-m="host">عندي عزيمة</button></div>
+    <span class="grow"></span>
+    <button id="h-undo" class="ic" aria-label="تراجع">تراجع</button><button id="h-redo" class="ic" aria-label="إعادة">إعادة</button>
+  </header>
+  <section id="stage"><svg id="cv" direction="ltr" aria-label="مخطط الغرفة"></svg><div id="hint" role="status"></div><div id="zoom"><button data-z="1" aria-label="تكبير">+</button><button data-z="-1" aria-label="تصغير">−</button><button data-z="0" aria-label="عرض الغرفة كاملة">الكل</button></div><div id="stagebar"></div></section>
+  <aside id="sheet"><button id="grab" aria-label="غيّر حجم اللوحة"><i></i></button><nav id="tabs"><button data-p="shop">القطع</button><button data-p="room">الغرفة</button><button data-p="host">العزيمة</button><button data-p="time">الميزانية والوقت</button><button data-p="list">القائمة</button></nav><div id="panel"></div></aside>
+</div>
+<div id="review" hidden></div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="lib/pdf.min.js"></script>
+<script src="geometry.js"></script>
+<script src="tests.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

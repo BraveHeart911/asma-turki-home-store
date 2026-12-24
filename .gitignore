@@ -1,0 +1,8 @@
+__pycache__/
+shots/
+raw/
+images/
+sheets/
+node_modules/
+.env*
+.DS_Store
