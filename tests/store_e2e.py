@@ -8,7 +8,7 @@ async def main():
         for W,H in [(390,844),(1440,900),(768,1024),(360,740)]:
             c=await b.new_context(viewport={'width':W,'height':H},has_touch=W<900,is_mobile=W<900,accept_downloads=True); pg=await c.new_page(); err=[]; ext=[]
             pg.on('pageerror',lambda e:err.append(str(e))); pg.on('request',lambda r:ext.append(r.url) if not r.url.startswith(('http://localhost','data:','blob:')) else None)
-            u='http://localhost:8123/'; await pg.goto(u); await pg.wait_for_selector('.piece img[src^=blob]'); await pg.wait_for_timeout(900)
+            u='http://localhost:8123/'; await pg.goto(u); await pg.wait_for_selector('.piece img[src^="h/w"]'); await pg.wait_for_timeout(900)
             S=lambda n: pg.screenshot(path=f'shots/s{W}-{n}.png')
             async def noside(n): 
                 d=await pg.evaluate('document.documentElement.scrollWidth-innerWidth'); ok(f'{W} {n} no sideways scroll',d<=0,d)
