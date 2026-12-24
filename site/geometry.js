@@ -73,7 +73,8 @@ G.front = (o, off = 350) => { const a = rad(o.r || 0); return [o.x - Math.sin(a)
 G.doorPt = (room, d) => G.onWall(room, d.edge, d.off + d.w / 2, 150);
 /* every seat must be reachable from the source at the chosen width */
 G.routes = (room, items, from, clr, step = 100) => { const g = G.grid(room, items, step), out = []; for (const o of items) if (o.seats > 0) { const r = G.route(g, from, G.front(o)); out.push({ id: o.id, name: o.name, seats: o.seats, ok: !!r && r.width >= clr, r }); } return out; };
-G.blocker = (room, items, from, target, clr) => { let hit = null; for (const o of items) { if (o.flat || o.id === target.id) continue; const r = G.route(G.grid(room, items.filter(q => q !== o)), from, G.front(target)); if (r && r.width >= clr && (!hit || r.width > hit.width)) hit = { id: o.id, name: o.name, width: r.width }; } return hit; };
+/* the smallest piece whose absence opens the way */
+G.blocker = (room, items, from, target, clr) => { let hit = null; for (const o of items) { if (o.flat || o.id === target.id) continue; const r = G.route(G.grid(room, items.filter(q => q !== o)), from, G.front(target)); if (r && r.width >= clr && (!hit || o.w * o.d < hit.a)) hit = { id: o.id, name: o.name, width: r.width, a: o.w * o.d }; } return hit; };
 /* ---- arranging ---- */
 G.rng = s => () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
 G.spots = (room, o) => { const S = []; room.poly.forEach((_, i) => { const w = G.wall(room, i), r = Math.round(Math.atan2(w.n[1], w.n[0]) * 180 / Math.PI - 90); for (let s = o.w / 2 + 20; s <= w.L - o.w / 2 - 20 + 1; s += Math.max(150, (w.L - o.w - 40) / 8)) { const p = G.onWall(room, i, s, o.d / 2 + 30); S.push({ x: Math.round(p[0]), y: Math.round(p[1]), r }); } }); const b = G.bbox(room.poly); for (let x = b.x0 + 600; x < b.x1 - 400; x += 500) for (let y = b.y0 + 600; y < b.y1 - 400; y += 500) for (const r of [0, 90, 180, -90]) if (G.inPoly([x, y], room.poly)) S.push({ x, y, r }); return S; };

@@ -5,11 +5,16 @@
 <title>بيت المقاس</title>
 <meta name="claude:search" content="Arabic, right-to-left furniture and decor store concept. Shoppers see real art, tables and trees hung at true size on a wall as wide as theirs, browse cushions by colour, filter by the space they have, open product pages, fill a cart grouped by delivery time, and plan a room or a gathering in the built-in planner. Blush wall, deep green and brass, large Arabic serif headings. Also: furniture store, home decor shop, storefront prototype.">
 <meta name="robots" content="noindex">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="store.css">
+<link rel="stylesheet" href="studio.css">
+<link rel="preload" as="image" href="h/w/486911130.webp">
+<link rel="preload" as="image" href="h/w/1207245054.webp">
 </head>
 <body>
 <a class="skip" href="#main">تجاوز إلى المحتوى</a>
+<p id="demo">نموذج مستقل للعرض، مو متجر رسمي</p>
 <header id="top">
   <a class="logo" href="#home" aria-label="بيت المقاس، الرئيسية"><span class="wm">بيت المقاس</span></a>
   <nav id="nav" aria-label="الأقسام"><a href="#c-art">لوحات</a><a href="#c-cushion">مخدات</a><a href="#c-seating">كنب وكراسي</a><a href="#c-table">طاولات</a><a href="#c-tree">أشجار</a><a href="#c-accessory">إكسسوارات</a><a href="#c-scent">فواحات</a><a href="#sale">تخفيضات</a></nav>
@@ -22,6 +27,8 @@
 <dialog id="search" aria-label="البحث"><form method="dialog"><input id="s-q" type="search" placeholder="حصان، زيتون، كونسول، مخدة خضراء" aria-label="ابحث عن قطعة" autocomplete="off"><button>إغلاق</button></form><div id="s-r"></div></dialog>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
+<script src="core.js"></script>
+<script src="studio.js"></script>
 <script src="store.js"></script>
 </body>
 </html>

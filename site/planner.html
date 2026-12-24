@@ -13,14 +13,14 @@
   <figure><img src="img/hero.webp" alt="كنبة ميونخ الجانبية "><figcaption>كنبة ميونخ الجانبية · صورة المتجر الأصلية</figcaption></figure>
   <main>
     <h1>وش ودّك تغيّر في بيتك؟</h1>
+    <div id="saved"></div>
     <div class="ways">
       <label class="way"><input type="file" id="f-plan" accept="application/pdf,image/jpeg,image/png" hidden><b>ارفع مخطط بيتك</b><span>PDF أو صورة. حدّد طول جدار واحد ونضبط المقياس كله.</span></label>
       <label class="way"><input type="file" id="f-photo" accept="image/*" hidden><b>صوّر مساحتك</b><span>شوف اللوحة أو الشجرة على صورة غرفتك نفسها.</span></label>
       <button class="way" id="b-dims"><b>ابدأ بالمقاسات</b><span>اكتب الطول والعرض وجرّب خلال ثواني.</span></button>
     </div>
-    <div id="saved"></div>
     <p class="fine"><button class="link" id="b-leave" data-a="leave">ارجع للمتجر</button><button class="link" id="b-tour">شغّل عرض سريع، 45 ثانية</button><button class="link" id="b-review">شاشة المراجعة</button></p>
-    <p class="fine">نموذج تصميم للعرض، وليس متجرًا فعليًا. صورك ومخططاتك تبقى على جهازك.</p>
+    <p class="fine">نموذج مستقل للعرض، وليس متجرًا فعليًا. صورك ومخططاتك تبقى على جهازك.</p>
   </main>
 </div>
 <div id="cap" hidden></div>
@@ -41,6 +41,7 @@
 <script src="lib/pdf.min.js"></script>
 <script src="geometry.js"></script>
 <script src="tests.js"></script>
+<script src="core.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

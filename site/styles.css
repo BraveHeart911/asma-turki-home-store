@@ -58,3 +58,8 @@ body.emb #home{grid-template:auto/1fr}body.emb #home figure,body.emb #b-review{d
 .wm{display:inline-block;font:600 27px/1 Markazi,serif;white-space:nowrap;color:#22383d;border:solid #85602a;border-width:2px 2px 0;border-image:linear-gradient(#85602a 0 0) 1;padding:9px 7px 0;position:relative;clip-path:polygon(0 0,100% 0,100% 9px,calc(100% - 3px) 9px,calc(100% - 3px) 100%,3px 100%,3px 9px,0 9px)}
 header .wm{font-size:22px}
 body:not(.emb) #b-leave{display:none}
+
+body.emb #b-tour{display:none}.stack{display:grid;gap:8px}.pages img{width:100%;aspect-ratio:1;object-fit:contain}.need{color:var(--brass)}.li .link{min-height:30px}.pri:disabled{opacity:.45}#saved:not(:empty){margin-top:18px;border:1px solid var(--line);padding:10px 12px}#home .ways{margin-top:14px}
+#toast{bottom:auto;top:62px}
+@media(max-width:700px){body.emb header .wm{display:none}body.emb #h-home::after{content:'المتجر';font-size:14px;text-decoration:underline;text-underline-offset:4px}body.emb header{gap:5px}body.emb header select{max-width:92px;flex:0 1 92px}body.emb .seg button{padding:0 7px}body.emb header .ic{padding:0 3px}}
+@media(min-width:701px){body.emb header #h-home{display:none}}
