@@ -42,9 +42,6 @@ html:has(#roomScan[open]){overflow:hidden}
 #roomScan .sc-overlay{position:absolute;width:100%;height:100%;inset:0;pointer-events:none}
 #roomScan .sc-guide{position:absolute;inset:14%;border:1px solid #ffffff33;clip-path:polygon(0 0,10% 0,10% 10%,90% 10%,90% 0,100% 0,100% 100%,90% 100%,90% 90%,10% 90%,10% 100%,0 100%);border:2px solid white}
 #roomScan .sc-cross{position:absolute;width:18px;height:18px;background:none;border:2px solid #ffebb9;border-radius:50%;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 1px #0007}
-#roomScan #scLiveText,#roomScan #scMotion{position:absolute;color:white;background:#102821db;border-radius:10px;font-size:13px;padding:7px 13px;max-width:96%;text-align:center;left:50%;transform:translateX(-50%);min-width:55%;pointer-events:none}
-#roomScan #scLiveText{bottom:10px}
-#roomScan #scMotion{top:10px}
 #roomScan .sc-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}
 #roomScan .sc-strip button{display:flex;align-items:center;flex-direction:column;gap:4px;position:relative;padding:4px 3px 6px;font-size:12px}
 #roomScan .sc-strip button[aria-current=true]{border:2px solid #1c5146;background:#eef5ed;padding:3px 2px 5px}
@@ -97,3 +94,14 @@ html:has(#roomScan[open]){overflow:hidden}
  #roomScan .sc-brand span{display:none}
  #roomScan .sc-strip canvas,#roomScan .sc-dash{height:30px}
 }
+#roomScan .sc-lenses,#roomScan .sc-guidance{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:6px 0 10px}
+#roomScan .sc-lenses .sc-opt{margin:0}
+#roomScan .sc-lenses select{font:inherit;color:#163f37;font-size:14px;padding:6px 9px;min-height:40px;border-radius:11px;border:1px solid #c9d8cc;background:#fff;max-width:53%}
+#roomScan .sc-lenses select:disabled{opacity:1}
+#roomScan .sc-guidance{justify-content:space-between;gap:4px;flex-wrap:nowrap;border-radius:9px;background:#e5ede6;padding:7px 10px}
+#roomScan .sc-guidance span{display:block;position:static;transform:none;background:none;min-width:0;max-width:none;padding:0;color:#163f37;font-size:13px}
+#roomScan .sc-guidance #scMotion{flex-shrink:0;font-size:12px}
+#roomScan .sc-picture:not(.sc-aim) .sc-guide,#roomScan .sc-picture:not(.sc-aim) .sc-cross{display:none}
+#roomScan .sc-aim .sc-cross{width:24px;height:24px;border:3px solid #fff;box-shadow:0 0 0 2px #143c33}
+#roomScan .sc-aim .sc-cross::before{content:"";position:absolute;height:2px;top:calc(50% - 1px);width:110px;left:calc(50% - 55px);background:#74ffcf;box-shadow:0 1px 2px #0e3026}
+@media(max-height:700px){#roomScan .sc-picture video{height:38dvh}#roomScan .sc-lenses small{font-size:11px}}

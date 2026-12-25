@@ -37,6 +37,7 @@ export function wall(s,h){
  const [x,z,y]=ray(s,w*.5,c.y),at=(dx*z-dz*x)/len;
  if(y<-.012&&at>.1){const val=h-dist*y/at;if(val>=190&&val<=630)height=val}
  }
+ if(Number.isFinite(s.topPitch))height=h-dist*Math.tan(s.topPitch);
  return {dist,height,skew}
 }
 function median(a){

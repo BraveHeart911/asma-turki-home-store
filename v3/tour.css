@@ -29,3 +29,42 @@ html:has(#visit[open]){overflow:hidden}
 @media(max-width:520px){#visit .bar>*{padding:5px 9px;font-size:12px}#visit .note{font-size:11px}#visit .bar{top:max(9px,env(safe-area-inset-top))}}
 #visit[data-mode="orbit"] #launchAR[hidden] + .note,#visit[data-mode="sit"] .note{bottom:max(16px,env(safe-area-inset-bottom))}
 #visit .note{cursor:default}
+#visit #arActions{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(calc(100% - 26px),620px);background:#fffdf8f7;padding:11px 14px 12px;text-align:center;color:#183931;border-radius:20px;box-shadow:0 4px 22px #162d2524}
+#visit #arActions #launchAR{position:static;transform:none;font-size:14px;white-space:normal;max-width:unset;padding:8px 15px;min-height:44px}
+#visit #arActions .arLinks{display:flex;align-items:stretch;justify-content:center;gap:8px;margin:7px 0}
+#visit #arActions small,#liveFurniture small{display:block;line-height:1.5;font-size:12px;color:#485d55}
+#visit #arSize{font-weight:600;font-size:15px}
+#visit #arWide{border:1px solid #87a199;color:#16493f;font-size:14px}
+#visit .note:empty,#visit[data-live] > :not(#liveFurniture){display:none!important}
+#visit #liveFurniture{position:absolute;inset:0;background:#122921;display:grid;grid-template-rows:auto minmax(0,1fr) auto;touch-action:manipulation}
+#liveFurniture header,#liveFurniture footer{background:#fffdf7;padding:11px max(16px,env(safe-area-inset-left));text-align:center;color:#163f37;line-height:1.6}
+#liveFurniture header{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:right;padding-top:max(8px,env(safe-area-inset-top))}
+#liveFurniture footer{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+#liveFurniture #lfStage{display:grid;place-items:center;overflow:hidden;min-height:0;min-width:0;background:#14231e}
+#liveFurniture #lfFrame{position:relative;touch-action:none;max-width:100%;max-height:100%;cursor:crosshair}
+#liveFurniture #lfFrame video,#liveFurniture #lfFrame canvas{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#liveFurniture #lfSettings{margin:8px auto;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;align-items:center;font-size:14px}
+#liveFurniture #lfSettings span{white-space:nowrap}
+#liveFurniture #lfSettings input{width:64px;border:1px solid #a8b8ac;background:#fff;border-radius:9px;font-size:16px;text-align:center;color:#163f37;min-height:42px}
+#liveFurniture #lfSettings button,#liveFurniture #lfSettings select{padding:6px 11px;min-height:42px;touch-action:manipulation;font-size:13px;border-radius:14px}
+#liveFurniture #lfSettings button:disabled{opacity:.5}
+#liveFurniture #lfSettings select:disabled{opacity:1;color:#40544d}
+#liveFurniture #lfSettings button:enabled{background:#16493f;color:#fff}
+#liveFurniture #lfPrompt{font-size:15px;font-weight:550}
+@media(max-width:650px),(max-height:540px){
+ #visit #arActions{padding:9px 8px;bottom:max(8px,env(safe-area-inset-bottom))}
+ #visit #arActions #arWide,#visit #arActions #launchAR{font-size:12px;padding:6px 10px;white-space:normal}
+ #visit #arActions small,#liveFurniture small{font-size:11px}
+ #liveFurniture #lfSettings{gap:5px;margin:4px 0;font-size:12px}
+ #liveFurniture #lfSettings label{width:100%}
+ #liveFurniture #lfPrompt{font-size:12px}
+ #liveFurniture #lfSettings button,#liveFurniture #lfSettings select{padding:5px 6px;font-size:12px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #visit #liveFurniture{grid-template-columns:minmax(0,1fr) min(38%,275px);grid-template-rows:auto minmax(0,1fr)}
+ #liveFurniture #lfStage{grid-row:1/3;grid-column:1}
+ #liveFurniture footer{grid-column:2;grid-row:2;overflow:auto}
+ #liveFurniture header{grid-column:2;font-size:13px}
+}
+#visit #liveFurniture footer{display:block}#visit #liveFurniture header{height:auto;position:static}
+#visit #lfFrame{width:100%;height:100%}

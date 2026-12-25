@@ -1,5 +1,6 @@
-import './scan-vision.js?v=7.0';
-import {clamp,rad,wrap,optics,fromSensor,measure,jpegFov} from './scan-math.js?v=7.0';
+import {rearCamera,lensField} from './camera.js?v=7.1';
+import './scan-vision.js?v=7.1';
+import {clamp,rad,wrap,optics,fromSensor,measure,jpegFov} from './scan-math.js?v=7.1';
 const names=['الأمام','اليمين','الخلف','اليسار'],indices=[0,1,2,3],colors={floor:'#68eed2',ceiling:'#ffd276'};
 const num=v=>Number(String(v).trim().replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[،,٫]/g,'.'));
 const lensDefault=66,round=n=>Math.round(n),angle=t=>round(t/rad),cm=n=>Number.isFinite(n)?(n/100).toFixed(2)+' م':'غير محدد';
@@ -62,12 +63,13 @@ export function scanRoom({current,hasPieces,onApply}){
  dialog.innerHTML='<div class="sc-nav"><div class="sc-brand">'+icon+'<div><b id="scTitle">امسح مساحتك</b><span id="scPhase"></span></div></div><button id="scLeave" type="button">رجوع للتصميم</button></div><div class="sc-main"></div><input type="file" accept="image/*" id="scFiles" multiple hidden><input type="file" accept="image/*" capture="environment" id="scNative" hidden>';
  document.body.append(dialog);dialog.showModal();
  const $=q=>dialog.querySelector(q),main=$('.sc-main'),photos=[null,null,null,null],abort=new AbortController(),signal=abort.signal;
+ let camera=null,near=false,topShot=false;
  let phase='start',height=0,reference=0,fov=lensDefault,active=0,stream=null,liveFrame=0,pose=null,firstHeading=null,closed=false,cameraTicket=0,auto=true,stopped=false,chosen='floor',edits={},roomName='',keep=false,withTint=true,redraw,loading=false;
  const count=()=>photos.filter(Boolean).length,reset=()=>{edits={}};
  function message(t){if($('#scError'))$('#scError').textContent=t}
  function page(p,title,html){phase=p;$('#scPhase').textContent=title;main.innerHTML=html;dialog.scrollTop=0}
  function shutdown(){
- cameraTicket++;cancelAnimationFrame(liveFrame);liveFrame=0;
+ cameraTicket++;camera?.close();camera=null;topShot=false;cancelAnimationFrame(liveFrame);liveFrame=0;
  if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
  const v=$('video');if(v){v.pause();v.srcObject=null}
  window.removeEventListener('deviceorientation',orientation);pose=null
@@ -85,7 +87,7 @@ export function scanRoom({current,hasPieces,onApply}){
  shutdown();
  page('start','١ من ٣ · تجهيز الكاميرا',`<div class="sc-hero"><div class="sc-art">${preview(5,4,2.9,0,.5,[],true)}<p>قف قرب الوسط ولفّ يمينًا من نفس النقطة.<br>صوّر كل جدار مرة واحدة.</p></div>
  <div class="sc-start"><div class="sc-label">مسح تجريبي للغرف والمجالس المستطيلة</div><h2 class="sc-heading">أربع لقطات من مكانك</h2>
- <p class="sc-blurb">أمسك الآيباد بالطول ووجّه الكاميرا مباشرة إلى الجدار. أظهر التقاء الأرض بالجدار، والسقف إن أمكن. حافظ على ارتفاع العدسة أثناء الدوران.</p>
+ <p class="sc-blurb">أمسك الآيباد بالطول ووجّه الكاميرا مباشرة إلى الجدار. يكفي ظهور جزء من التقاء الأرض بالجدار. إذا كان المكان ضيقًا، اختر «قياس قريب» ووجّه المؤشر نحو خط الأرضية. حافظ على ارتفاع العدسة أثناء الدوران.</p>
  <label for="scHeight">ارتفاع العدسة الخلفية عن الأرض</label><div class="sc-unit"><input id="scHeight" inputmode="decimal" placeholder="مثلاً ١٢٠" value="${height||''}"><span>سم</span></div>
  <small>قس المسافة من الأرض إلى عدسة الكاميرا وقت التصوير. نستخدمها لضبط مقياس الغرفة.</small>
  <details ${reference?'open':''}><summary>تحسين الدقة بقياس معروف أو ضبط العدسة</summary><label for="scRef">طول الجدار الأمامي من ركن لركن (اختياري)</label><div class="sc-unit"><input id="scRef" inputmode="decimal" placeholder="العرض الفعلي" value="${reference||''}"><span>سم</span></div>
@@ -98,7 +100,7 @@ export function scanRoom({current,hasPieces,onApply}){
  if(!(n>=40&&n<=230)){message('أدخل ارتفاع العدسة عن الأرض بالسنتيمتر، بين ٤٠ و٢٣٠.');$('#scHeight').focus();return false}
  if(!(v>=25&&v<=120)||!(r===0||r>=100&&r<=2000)){$('details').open=true;message('تأكد من زاوية العدسة بين ٢٥ و١٢٠ درجة، وعرض الجدار بين ١٠٠ و٢٠٠٠ سم أو اتركه فارغًا.');return false}
  height=n;reference=r;
- if(fov!==v){fov=v;for(const s of photos.filter(Boolean)){s.field=v;analyse(s,s.pitch,s.roll)}}
+ if(fov!==v){fov=v;for(const s of photos.filter(Boolean)){if(s.aim)continue;s.field=lensField(v,s.lensRatio||1);analyse(s,s.pitch,s.roll)}}
  reset();return true
  }
  $('#scCamera').onclick=()=>{if(valid())startCamera()};
@@ -110,13 +112,13 @@ export function scanRoom({current,hasPieces,onApply}){
  const data=fromSensor(e.alpha,e.beta,e.gamma,a);
  if(data){data.at=performance.now();pose=data}
  }
- function currentPose(){return pose&&performance.now()-pose.at<2200?pose:null}
+ function currentPose(){return pose&&performance.now()-pose.at<1400?pose:null}
  function strip(){
  $('#scStrip').innerHTML=indices.map((i)=>'<button data-idx="'+i+'" type="button" aria-current="'+(active===i)+'" aria-label="'+names[i]+'">'+(photos[i]?'<canvas width="160" height="105"></canvas><span class="sc-tag">'+(photos[i].floor?'✓':'راجع')+'</span>':'<span class="sc-dash">'+(i+1)+'</span>')+names[i]+'</button>').join('');
  for(const b of $('#scStrip').children){
  const i=+b.dataset.idx,s=photos[i],c=b.querySelector('canvas');
  if(c&&s){const k=Math.max(c.width/s.w,c.height/s.h);c.getContext('2d').drawImage(s.c,(c.width-s.w*k)/2,(c.height-s.h*k)/2,s.w*k,s.h*k)}
- b.onclick=()=>{if(loading)return;active=i;if(phase==='review'){chosen='floor';updateReview()}else{stopped=true;refreshCapture()}}
+ b.onclick=()=>{if(loading||topShot)return;active=i;if(phase==='review'){chosen='floor';updateReview()}else{stopped=true;refreshCapture()}}
  }
  }
  const stripEl='<div id="scStrip" class="sc-strip" aria-label="لقطات الجدران"></div>';
@@ -124,24 +126,36 @@ export function scanRoom({current,hasPieces,onApply}){
  strip();$('#scTarget').textContent='الجدار '+(active+1)+' من ٤ · '+names[active];
  $('#scCount').textContent='اكتملت '+count()+' من ٤';
  $('#scNext').disabled=count()!==4;
+ if(phase==='camera'){
+ $('#scSnap').textContent=topShot?'قياس ارتفاع السقف':near?'قياس الجدار':'التقاط';
+ $('#scNear').checked=near;$('#scNear').disabled=topShot;
+ $('#scAuto').disabled=near;$('#scAuto').checked=!near&&auto;
+ $('.sc-picture').classList.toggle('sc-aim',near);
+ $('#scNext').textContent=topShot?'تخطَّ وأدخل الارتفاع':'مراجعة المساحة';
+ if(topShot){$('#scTarget').textContent='السقف · '+names[active];$('#scHint').textContent='ارفع العدسة من مكانك حتى يلامس المؤشر أعلى الجدار نفسه.';return}
+ if(near){$('#scHint').textContent='واجه منتصف الجدار ووجّه المؤشر إلى موضع التقاء الأرض بالجدار. حافظ على ارتفاع العدسة.';return}
+ }
  $('#scHint').textContent=photos[active]?'اضغط التقاط لاستبدال هذه اللقطة.':active?'لفّ ربع دورة يمينًا وواجه الجدار التالي من نفس المكان.':'واجه الجدار الأمامي واجعل الأرض والجدار واضحين.';
  }
  function capture(camera,msg=''){
  page(camera?'camera':'files','٢ من ٣ · تصوير الجدران',`<div class="sc-head"><h2 class="sc-heading" id="scTarget"></h2><span id="scCount"></span></div>
- <div class="sc-work"><div><div class="sc-picture" ${camera?'':'hidden'}><video id="scVideo" autoplay playsinline muted></video><div class="sc-guide"></div><div class="sc-cross"></div><div id="scMotion">جارٍ الاتصال بالكاميرا…</div><div id="scLiveText">أظهر خط التقاء الجدار بالأرض</div></div>
+ ${camera?'<div class="sc-lenses"><select id="scLens" aria-label="عدسة المسح" disabled><option>الكاميرا الخلفية</option></select><label class="sc-opt"><input type="checkbox" id="scNear">قياس قريب</label><small id="scLensInfo"></small></div>':''}
+ <div class="sc-work"><div><div class="sc-picture" ${camera?'':'hidden'}><video id="scVideo" autoplay playsinline muted></video><div class="sc-guide"></div><div class="sc-cross"></div></div>
+ ${camera?'<div class="sc-guidance"><span id="scLiveText">وجّه العدسة نحو الأرضية</span><span id="scMotion">جارٍ الاتصال…</span></div>'+err:''}
  ${camera?'<div class="sc-actions"><button id="scSnap" class="sc-go" disabled>التقاط</button><button id="scPause">إيقاف الكاميرا</button></div>':'<div class="sc-art">'+preview(5,4,2.9,0,.5,[],true)+'<p>الأمام ← اليمين ← الخلف ← اليسار</p></div>'}
  ${stripEl}</div>
- <div class="sc-panel"><h3 id="scHint"></h3><p class="sc-blurb">ابدأ من منتصف المساحة. اجعل الآيباد مستقيمًا وبنفس الارتفاع في كل لقطة. تجنّب التصوير باتجاه الزوايا.</p>
+ <div class="sc-panel"><h3 id="scHint"></h3><p class="sc-blurb">لا تحتاج لإظهار الجدار كاملًا. عدّل ميل العدسة إلى الأسفل مع ثبات ارتفاعها. في «قياس قريب» نستخدم حساس الحركة ونقيس السقف بلقطة إضافية.</p>
  ${camera?'<label class="sc-opt"><input type="checkbox" id="scAuto" checked>التقاط تلقائي بعد أول صورة عند ثبات الاتجاه</label>':'<div class="sc-actions"><button class="sc-go" id="scResume">تشغيل الكاميرا</button><button id="scNativeBtn">تصوير جدار</button></div>'}
- ${err}<div class="sc-actions"><button id="scMore">اختيار صور</button><button class="sc-go" id="scNext">مراجعة المساحة</button></div>
+ ${camera?"":err}<div class="sc-actions"><button id="scMore">اختيار صور</button><button class="sc-go" id="scNext">مراجعة المساحة</button></div>
  <small>اختر لقطة واحدة أو أربع صور مرتبة من الأمام باتجاه اليمين. إذا كانت الصور مائلة، عدّل ميل العدسة في المراجعة.</small>
  <button id="scSetup" class="sc-alt">تعديل ارتفاع العدسة أو القياس المرجعي</button></div></div>`);
  refreshCapture();message(msg);
  $('#scMore').onclick=()=>{if(camera){shutdown();capture(false)}$('#scFiles').click()};$('#scNext').onclick=()=>review();
  $('#scSetup').onclick=start;
  if(camera){
+ $('#scNear').onchange=e=>{near=e.target.checked;stopped=true;message('');refreshCapture()};
  $('#scPause').onclick=()=>{shutdown();capture(false)};$('#scSnap').onclick=()=>take(false);
- $('#scAuto').checked=auto;$('#scAuto').onchange=e=>{auto=e.target.checked;stopped=false}
+ $('#scAuto').checked=!near&&auto;$('#scAuto').onchange=e=>{auto=e.target.checked;stopped=false}
  }else{$('#scResume').onclick=startCamera;$('#scNativeBtn').onclick=()=>$('#scNative').click()}
  }
  async function startCamera(){
@@ -152,29 +166,37 @@ export function scanRoom({current,hasPieces,onApply}){
  window.addEventListener('deviceorientation',orientation);
  capture(true);
  try{
- const video=$('video'),feed=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1440},height:{ideal:1080}}});
- if(t!==cameraTicket||closed){feed.getTracks().forEach(k=>k.stop());return}
- stream=feed;
- if(feed.getVideoTracks()[0]?.getSettings?.().facingMode==='user')throw Error('front');
- video.srcObject=feed;video.muted=true;video.playsInline=true;await video.play();
+ const video=$('video');
+ camera=rearCamera({video,select:$('#scLens'),note:$('#scLensInfo'),
+ change(){stream=null;$('#scSnap').disabled=true},
+ ready(feed){stream=feed},
+ fail(e){
  if(t!==cameraTicket||closed)return;
- feed.getVideoTracks()[0]?.addEventListener('ended',()=>{if(t===cameraTicket&&!closed){shutdown();capture(false,'انقطع التصوير. لقطاتك السابقة موجودة.')}});
+ shutdown();capture(false,e.message==='front'?'الكاميرا الخلفية غير متاحة. استخدم «تصوير جدار» أو اختر الصور.':e.message==='ended'?'انقطع التصوير. لقطاتك السابقة موجودة.':'تعذّر تشغيل الكاميرا. اسمح للموقع بالكاميرا في سفاري أو اختر الصور من جهازك.')
+ }});
+ await camera.open();if(t!==cameraTicket||closed)return;
  let prior,steady=0,then=0;
  const tick=now=>{
  if(t!==cameraTicket||closed)return;
  liveFrame=requestAnimationFrame(tick);if(now-then<75)return;then=now;
- const q=currentPose(),ready=video.readyState>=2&&video.videoWidth>0;
+ const q=currentPose(),ready=camera?.stable&&video.readyState>=2&&video.videoWidth>0;
  $('#scSnap').disabled=!ready;
  if(!ready)return;
  const target=q?.yaw!=null&&firstHeading!=null?wrap(firstHeading+active*90-q.yaw):null;
- const balanced=q&&Math.abs(angle(q.roll))<6&&angle(q.pitch)>-12&&angle(q.pitch)<37;
- let level='ثبّت الآيباد بشكل عمودي',hint='صوّر عند ظهور خط الأرضية';
+ const balanced=q&&Math.abs(angle(q.roll))<6&&angle(q.pitch)>-12&&angle(q.pitch)<55;
+ let level='ثبّت الآيباد بشكل عمودي',hint='يكفي جزء من خط الأرضية';
  if(q){
- level=Math.abs(angle(q.roll))>6?'عدّل ميل الجهاز الجانبي':angle(q.pitch)>37?'ارفع العدسة قليلًا':angle(q.pitch)<-12?'اخفض العدسة قليلًا':'الميل '+angle(q.pitch)+'°';
+ level=Math.abs(angle(q.roll))>6?'عدّل ميل الجهاز الجانبي':angle(q.pitch)>55?'ارفع العدسة قليلًا':angle(q.pitch)<-12?'اخفض العدسة قليلًا':'الميل '+angle(q.pitch)+'°';
  if(target!=null&&Math.abs(target)>6)hint='لفّ '+(target>0?'يمينًا':'يسارًا')+' '+round(Math.abs(target))+'°';
  }else{level='التقاط يدوي · حافظ على استقامة العدسة'}
  const still=q&&prior&&Math.abs(wrap(q.yaw-prior.yaw))<1.2&&Math.abs(q.pitch-prior.pitch)<.022;
- if(auto&&!stopped&&balanced&&still&&target!=null&&Math.abs(target)<6&&!photos[active]){
+ if(near){
+ const fresh=q&&performance.now()-q.at<950;
+ hint=!fresh?'فعّل الحركة أو ألغِ القياس القريب':topShot?'وجّه المؤشر إلى خط السقف':'وجّه المؤشر إلى خط الأرضية';
+ if(fresh&&target!=null&&Math.abs(target)>12)hint='لفّ '+(target>0?'يمينًا':'يسارًا')+' '+round(Math.abs(target))+'°';
+ level=fresh?'الميل '+angle(q.pitch)+'°':'';
+ }
+ if(!near&&auto&&!stopped&&balanced&&still&&target!=null&&Math.abs(target)<6&&!photos[active]){
  steady=steady||now;hint='اثبت لحظة لالتقاط الجدار';if(now-steady>1100){steady=0;take(true);return}
  }else steady=0;
  prior=q;
@@ -193,10 +215,30 @@ export function scanRoom({current,hasPieces,onApply}){
  if(count()<4){do{active=(active+1)%4}while(photos[active])}
  }
  function take(automatic){
- if(phase!=='camera'||!stream)return;
+ if(phase!=='camera'||!stream||!camera?.stable)return;
  const q=currentPose();
- if(q&&(Math.abs(angle(q.roll))>16||Math.abs(angle(q.pitch))>55)){message('اجعل العدسة في مواجهة الجدار وعدّل ميل الجهاز.');return}
- try{const shot=snapshot($('video'),'camera',q,fov);accept(shot,automatic);if(count()===4){review();return}
+ if(near){
+ if(!q||performance.now()-q.at>950){message('نحتاج إذن الحركة لتحديد الميل. اسمح به أو ألغِ القياس القريب.');return}
+ if(Math.abs(angle(q.roll))>10){message('سوِّ الآيباد جانبيًا واجعل الخط أفقيًا.');return}
+ const heading=firstHeading!=null&&q.yaw!=null?wrap(firstHeading+active*90-q.yaw):0;
+ if(Math.abs(heading)>15){message('واجه الجدار المطلوب قبل القياس.');return}
+ const tilt=q.pitch/rad*(topShot?-1:1);
+ if(tilt<4||tilt>74){message(topShot?'ارفع العدسة نحو التقاء السقف بالجدار.':'ميّل العدسة لأسفل نحو التقاء الأرض بالجدار.');return}
+ if(topShot){
+ const s=photos[active],dist=height/Math.tan(s.pitch);
+ const predicted=height-dist*Math.tan(q.pitch);
+ if(predicted<200||predicted>600){message('الارتفاع خارج النطاق. راجع نقطة التصويب أو تخطَّ وأدخل المقاس.');return}
+ s.topPitch=q.pitch;review();return
+ }
+ }
+ if(!near&&q&&(Math.abs(angle(q.roll))>16||Math.abs(angle(q.pitch))>55)){message('اجعل العدسة في مواجهة الجدار وعدّل ميل الجهاز.');return}
+ try{const shot=snapshot($('video'),'camera',q,lensField(fov,camera.ratio));shot.lensRatio=camera.ratio;
+ if(near){
+ shot.aim=true;shot.floor={y:shot.h/2,slope:Math.tan(q.roll),confidence:1,manual:true};shot.ceiling=null;shot.color=paintColor(shot);
+ }
+ accept(shot,automatic);if(count()===4){
+ if(near){topShot=true;refreshCapture();message('');return}
+ review();return}
  refreshCapture();message(shot.floor?'':'لم يظهر خط الأرضية بوضوح. ستتمكن من تحديده عند المراجعة.')
  }catch(e){stopped=true;message(e.message)}
  }
@@ -244,7 +286,7 @@ export function scanRoom({current,hasPieces,onApply}){
  <button id="scDrop">إزالة الخط</button><button id="scDetect">إعادة التحديد</button></div>
  <small id="scExplain"></small>
  ${stripEl}
- <details><summary id="scAngle"></summary><div class="sc-row"><label for="scPitch">ميل العدسة للأسفل بالدرجات</label><output id="scDegrees"></output><input type="range" min="-40" max="55" step=".5" id="scPitch" dir="ltr"></div>
+ <details><summary id="scAngle"></summary><div class="sc-row"><label for="scPitch">ميل العدسة للأسفل بالدرجات</label><output id="scDegrees"></output><input type="range" min="-40" max="75" step=".5" id="scPitch" dir="ltr"></div>
  <small>اجعل الميل صفرًا إذا كانت الكاميرا مستقيمة. تغييره يعيد تحديد الخطوط في هذه الصورة.</small></details>
  <div class="sc-controls"><button id="scRetake">إعادة التصوير</button><button id="scReplace">استبدال الصورة</button><button id="scSetup">ضبط المرجع</button></div></div>
  <div class="sc-panel"><div class="sc-mini"><h3>مساحتك بالمقاسات</h3><span>بالسنتيمتر</span></div>
@@ -263,10 +305,10 @@ export function scanRoom({current,hasPieces,onApply}){
  if(hasPieces){$('#scKeep').checked=keep;$('#scKeep').onchange=e=>keep=e.target.checked}
  $('#scFloor').onclick=()=>{chosen='floor';updateReview()};
  $('#scCeil').onclick=()=>{chosen='ceiling';updateReview()};
- $('#scDrop').onclick=()=>{const s=photos[active];s[chosen]=null;s.color=paintColor(s);updateReview()};
- $('#scDetect').onclick=()=>{const s=photos[active];analyse(s,s.pitch,s.roll);updateReview()};
+ $('#scDrop').onclick=()=>{const s=photos[active];s[chosen]=null;if(chosen==='ceiling')delete s.topPitch;s.color=paintColor(s);updateReview()};
+ $('#scDetect').onclick=()=>{const s=photos[active];s.aim=false;delete s.topPitch;analyse(s,s.pitch,s.roll);updateReview()};
  $('#scPitch').oninput=e=>$('#scDegrees').textContent=e.target.value+'°';
- $('#scPitch').onchange=e=>{const s=photos[active];analyse(s,num(e.target.value)*rad,s.roll);updateReview()};
+ $('#scPitch').onchange=e=>{const s=photos[active];s.aim=false;delete s.topPitch;analyse(s,num(e.target.value)*rad,s.roll);updateReview()};
  for(const k of dims)input(k).oninput=()=>{edits[k]=input(k).value;message('');recalc()};
  $('#scAutoDims').onclick=()=>{reset();recalc()};
  const image=$('#scImage');
@@ -292,7 +334,7 @@ export function scanRoom({current,hasPieces,onApply}){
  function moveLine(v){
  const s=photos[active],floor=chosen==='floor',a=floor?Math.max(1,s.horizon+4):1,b=floor?s.h-1:Math.min(s.h-1,s.horizon-4);
  if(a>b){message('هذا الحد خارج زاوية التصوير. جرّب إعادة التصوير.');return}
- s[chosen]={y:clamp(v,a,b),slope:s[chosen]?.slope??Math.tan(s.roll),confidence:1,manual:true};
+ if(chosen==='ceiling')delete s.topPitch;s[chosen]={y:clamp(v,a,b),slope:s[chosen]?.slope??Math.tan(s.roll),confidence:1,manual:true};
  s.manual=true;redraw();recalc()
  }
  function dragLine(e){
@@ -322,11 +364,11 @@ export function scanRoom({current,hasPieces,onApply}){
  function updateReview(){
  const s=photos[active];strip();
  $('#scTarget').textContent='الجدار '+(active+1)+' · '+names[active];
- $('#scAngle').textContent='ميل العدسة '+angle(s.pitch)+'° · '+(s.hasPose?'قياس الجهاز':'تعديل يدوي')+' · زاوية الرؤية '+angle(s.field*rad)+'°';
+ $('#scAngle').textContent=(s.aim?'قياس قريب · ':'')+'ميل العدسة '+angle(s.pitch)+'° · '+(s.hasPose?'قياس الجهاز':'تعديل يدوي')+' · زاوية الرؤية '+angle(s.field*rad)+'°';
  $('#scPitch').value=s.pitch/rad;$('#scDegrees').textContent=$('#scPitch').value+'°';
  $('#scFloor').setAttribute('aria-pressed',chosen==='floor');$('#scCeil').setAttribute('aria-pressed',chosen==='ceiling');
- $('#scDrop').disabled=!s[chosen];
- $('#scExplain').textContent=(s[chosen]?'اسحب الخط إلى ':'المس الصورة لتحديد ')+(chosen==='floor'?'ملتقى الجدار بالأرض.':'ملتقى الجدار بالسقف.')+' إذا كان الحد مخفيًا، أدخل المقاس يدويًا.';
+ $('#scDrop').disabled=!s[chosen]&&!(chosen==='ceiling'&&Number.isFinite(s.topPitch));
+ $('#scExplain').textContent=chosen==='ceiling'&&Number.isFinite(s.topPitch)?'تم قياس السقف بلقطة مستقلة. يمكنك تعديل الارتفاع في المقاسات.':(s[chosen]?'اسحب الخط إلى ':'المس الصورة لتحديد ')+(chosen==='floor'?'ملتقى الجدار بالأرض.':'ملتقى الجدار بالسقف.')+' إذا كان الحد مخفيًا، أدخل المقاس يدويًا.';
  message('');redraw();recalc()
  }
  function recalc(){
@@ -339,6 +381,8 @@ export function scanRoom({current,hasPieces,onApply}){
  $('#scSample').innerHTML=ok?preview(w,l,h,m.origin.x,m.origin.y,withTint?photos.map(s=>s.color):[]):'';
  const missing=indices.filter(i=>!m.a[i].dist);
  if(missing.length)tips.push('حدّد خط الأرضية في '+missing.map(i=>names[i]).join(' و')+' أو أدخل المقاس الناقص.');
+ if(photos.some(s=>Number.isFinite(s.topPitch)))tips.push('حسبنا الارتفاع من قياس السقف الإضافي.');
+ if(photos.some(s=>s.kind==='camera'&&!s.hasPose&&!s.aim))tips.push('تعذّرت قراءة الميل. اضبط زاوية كل صورة مائلة.');
  if(!m.height)tips.push('حدّد خط السقف في لقطة واضحة أو أدخل الارتفاع.');
  if(m.inconsistent)tips.push('اختلف ارتفاع السقف بين الصور. راجع خطوط السقف وميل العدسة.');
  if(m.tilt||!missing.length&&m.weak)tips.push('راجع الخطوط المائلة وغير الواضحة.');

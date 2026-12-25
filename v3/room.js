@@ -535,7 +535,7 @@ async function scanSpace(){
  btn.disabled=true;btn.setAttribute('aria-busy','true');
  let applied=false;
  try{
-  const mod=await import('./scan.js?v=7.0');
+  const mod=await import('./scan.js?v=7.1');
   if(!active||box!==target||D!==room)return;
   await mod.scanRoom({current:D,hasPieces:D.parts.length>0,onApply:data=>{
    if(applied||!active||box!==target||D!==room)return;
@@ -574,7 +574,7 @@ async function enterTour(focus=false,ar=false){
  button.disabled=true;button.textContent='جارٍ التحميل…';
  const current=box;
  try{
- const mod=await import('./tour.js?v=7.0');
+ const mod=await import('./tour.js?v=7.1');
  if(!active||current!==box)return;
  tour=mod.openTour({D,arrange:()=>arrange(D),src,getPhoto,localPhoto,imageKey,selected,focus,ar,done:()=>tour=null});
  }catch(e){console.error(e);toast('تعذّر فتح الجولة، أعد المحاولة')}
