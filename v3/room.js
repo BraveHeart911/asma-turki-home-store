@@ -46,7 +46,8 @@ function select(o,focus=false){
  if(focus&&o&&product(o))picker?.focus(kind(o),'add');
 }
 function record(){previous.push(clone(D));if(previous.length>35)previous.shift();next=[];D.rev=(D.rev||0)+1;comp=false}
-function save(){if(!D)return;D.view={...view};keep('room-last',D)}
+let draftKey='room-last';
+function save(){if(!D)return;D.view={...view};keep(draftKey,D)}
 function undo(redo){const a=redo?next:previous,b=redo?previous:next;if(a.length){b.push(clone(D));D=a.pop();select(cur()||D.parts[0]);comp=false;refresh()}}
 function wallIndex(){return Math.round(M.wrap(view?.yaw||0)/90)%4}
 function constrain(o){
@@ -335,7 +336,7 @@ function tool(ev){
  case 'compare':comp=!comp;split=.5;$('#rSplit').value=50;break;
  case 'night':D.light=D.light===0?1:0;break;
  case 'finish':record();D.finish=d.tone;break;
- case 'save':save();toast(mem('room-last',null)?.id===D.id?'حفظنا تنسيقك على هذا الجهاز':'التخزين غير متاح في المتصفح');return;
+ case 'save':save();toast(mem(draftKey,null)?.id===D.id?'حفظنا تنسيقك على هذا الجهاز':'التخزين غير متاح في المتصفح');return;
  case 'plan':return sendBack();
  case 'size':return roomSize();
  case 'pillow':case 'swap':case 'rug':
@@ -408,16 +409,23 @@ function dragEnd(e){
  const a=drag;drag=null;refresh();if(!a.moved&&a.hit&&product(a.hit))picker.focus(kind(a.hit),'add')
 }
 function mount(arg){
- active=true;let saved=mem('room-last',null),p=P(arg);
+ active=true;
+ const personal=mem('room-last',null),example=mem('room-majlis',null),p=P(arg);
+ const regular=!arg||arg==='saved'||!!p;
+ // Opening the showcase must never replace the visitor's own room.
+ const useExample=arg==='majlis'||(regular&&!personal&&!!example)||
+   (arg==='plan'&&example?.id&&lastRoot?.room?.id===example.id);
+ draftKey=useExample?'room-majlis':'room-last';
+ const saved=useExample?example:personal;
  cv=$('#baytRoom');box=$('#rStudio');frame=0;context=null;drag=null;comp=false;
  view={mode:'wall',yaw:0,zoom:1};
  let reuse=D&&arg===D.route&&arg!=='plan';
  if(!reuse){
  previous=[];next=[];host=undefined;selected='';original=null;
  if(arg==='plan'&&lastRoot){view={mode:'bird',yaw:32,zoom:1};lift(lastRoot)}
- else if((!arg||arg==='saved'||p)&&saved?.parts&&saved.parts.every(x=>P(x.pid)||x.owned)){
+ else if((regular||arg==='majlis')&&saved?.parts&&saved.parts.every(x=>P(x.pid)||x.owned)){
  D=saved;if(D.plan&&(!lastRoot||lastRoot.room?.id!==D.id))D.plan=false;
- }else {D=sample(arg==='light',!arg||arg==='saved'||arg==='majlis');if(arg==='majlis'){D.id='room-design-majlis';view={mode:'bird',yaw:32,zoom:1}}}
+ }else {D=sample(arg==='light',!arg||arg==='saved'||arg==='majlis');if(arg==='majlis')D.id='room-design-majlis';if(!arg||arg==='saved'||arg==='majlis')view={mode:'bird',yaw:32,zoom:1}}
  if(D.plan&&lastRoot&&!original){let retained=D;lift(lastRoot);D=retained}
  D.route=arg;
  for(let o of D.parts){
