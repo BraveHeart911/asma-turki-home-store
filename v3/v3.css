@@ -142,3 +142,17 @@ body:has(#roomBox.wide){overflow:hidden}
  #rStudio .r-ways button{font-size:11px}
  #rStudio .r-ways button svg,#rStudio .r-ways #rPhoto::before{display:none}
 }
+
+#rStudio .r-ways #rScan{background:#1c4337;border-color:#1c4337;color:#fff;font-weight:500}
+#rStudio .r-ways #rScan:hover{background:#275543}
+#rStudio #rScan svg{color:#f1d7a3;width:19px;height:19px}
+#rStudio #rScan[aria-busy=true]{cursor:progress}
+#rSpaces{max-width:175px;min-height:33px;border:1px solid #d3dace;background:#fbfaf4;border-radius:8px;font:400 12px Readex,Tahoma,sans-serif;color:#244134;padding:4px 6px;text-overflow:ellipsis}
+@media(max-width:900px){#rSpaces{max-width:140px;font-size:11px}}
+@media(max-width:700px){
+ #rStudio .r-header>div:first-child{flex-wrap:wrap}
+ #rStudio .r-ways{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+ #rStudio .r-ways button{font-size:12px;min-height:39px;gap:6px}
+ #rStudio .r-ways button svg,#rStudio .r-ways #rPhoto::before{display:block}
+}
+@media(max-width:420px){#rSpaces{flex:1 0 100%;max-width:100%;min-height:32px}}

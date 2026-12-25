@@ -93,13 +93,14 @@ edges.forEach((e,i)=>{
  const Y=pt(at(L/2,0,ht))[1],base=pt(at(L/2))[1];
  c.save();path(t);c.clip();
  paint(t,grad(Y,base,shades[2],shades[0],shades[1],shades[1],shades[2]));
+ if(D.finish==='cream'&&D.scan?.wallColors?.[i]){c.globalAlpha=.86;paint(t,D.scan.wallColors[i]);c.globalAlpha=1}
  if(i%2)paint(t,'#513b2421');
- const bays=cl(Math.round(L/1500),1,14);
+ const bays=D.scan?0:cl(Math.round(L/1500),1,14);
  for(let j=0;j<bays;j++)for(let [y,h] of [[172,570],[936,ht-1100]]){
  let x=j*L/bays+62,w=L/bays-124;
  for(let [f,col,size] of [[0,'#4e351b47',1.2],[10,'#ffffff9c',1.2],[30,'#50392138',.9],[37,'#fff9eb8b',1]])fill(quad(x+f,y+f,w-2*f,h-2*f),null,col,size);
  }
- for(let [y,h] of [[0,106],[802,55],[ht-79,79]])fill(quad(0,y,L,h),grad(pt(at(L/2,0,y+h))[1],pt(at(L/2,0,y))[1],'#41331f55','#f7f0dc99','#93775e88'),'#3e281b3d',.6);
+ for(let [y,h] of D.scan?[[0,85],[ht-65,65]]:[[0,106],[802,55],[ht-79,79]])fill(quad(0,y,L,h),grad(pt(at(L/2,0,y+h))[1],pt(at(L/2,0,y))[1],'#41331f55','#f7f0dc99','#93775e88'),'#3e281b3d',.6);
  const m=pt(at(L*.63,0,ht*.61));glow(m[0],m[1],Math.min(2*W,m[2]*L*.69),Math.min(2*H,m[2]*ht*.75),night?'#ffc17288':'#fff9edaf');
  for(let t=0;t<3;t++){let u=L*(.62+t*.14);fill([at(u,0,ht),at(u+L*.12,0,ht),at(u-1160),at(u-1160-L*.12)],'#fff5d51d')}
  c.restore();

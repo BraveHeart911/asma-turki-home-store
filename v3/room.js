@@ -45,10 +45,17 @@ function select(o,focus=false){
  selected=o?.id||'';if(seat(o))host=o.id;else if(seat(item(o?.parent)))host=o.parent;
  if(focus&&o&&product(o))picker?.focus(kind(o),'add');
 }
-function record(){previous.push(clone(D));if(previous.length>35)previous.shift();next=[];D.rev=(D.rev||0)+1;comp=false}
+function snapshot(){return {design:clone(D),key:draftKey,view:{...view},start,original,selected,host}}
+function record(){previous.push(snapshot());if(previous.length>35)previous.shift();next=[];D.rev=(D.rev||0)+1;comp=false}
 let draftKey='room-last';
 function save(){if(!D)return;D.view={...view};keep(draftKey,D)}
-function undo(redo){const a=redo?next:previous,b=redo?previous:next;if(a.length){b.push(clone(D));D=a.pop();select(cur()||D.parts[0]);comp=false;refresh()}}
+function undo(redo){
+ const a=redo?next:previous,b=redo?previous:next;if(!a.length)return;
+ b.push(snapshot());const state=a.pop(),prior=D;
+ D=state.design;start=state.start;original=state.original;
+ if(prior.id!==D.id||draftKey!==state.key){view=state.view;switchDraft(state.key,D.route);refreshSpaces()}
+ host=state.host;select(item(state.selected)||D.parts[0]);comp=false;showBefore=false;measuring=null;refresh()
+}
 function wallIndex(){return Math.round(M.wrap(view?.yaw||0)/90)%4}
 function constrain(o){
  if(!o)return;
@@ -397,7 +404,7 @@ function refresh(){
  if(!seat(item(host)))host=chairs[0]?.id;
  if(view.mode==='seat'&&!item(view.seat)){view.mode='bird';view.yaw=32}
  $('#rSize').setAttribute('aria-label',D.name+'، عدّل المقاسات');
- $('#rSize').textContent=(D.measured?'':'مثال · ')+cm(D.width)+' × '+cm(D.length)+' سم';$('#rSize').disabled=!!D.plan;
+ $('#rSize').textContent=(D.measured?'':D.scan?'تقديري · ':'مثال · ')+cm(D.width)+' × '+cm(D.length)+' سم';$('#rSize').disabled=!!D.plan;
  $('#rCount').textContent=count(current)+' قطعة للشراء'+(extra?' · '+extra+' خارج المجموع':'');
  $('#rPrice').textContent=money(cost(D));let delta=cost(D)-cost(start);
  $('#rDiff').textContent=delta?(delta<0?'وفّرت ':'زيادة ')+money(Math.abs(delta)):'قبل الشحن';
@@ -416,7 +423,7 @@ function refresh(){
  actions.innerHTML=`<div class="r-product"><strong>${p?`<a href="#p-${q.pid}">${esc(desc(q))} ↗</a>`:esc(desc(q))}</strong><small>${warn?'أكبر من المساحة · ':''}${salable(q)?money(p.price):'معاينة فقط'} · ${text}${approx?' تقريبًا':''}${childN?' · '+childN+' مخدات':''}</small></div><div class="r-actions">${editable?(photoView()?b('shrink','−','تصغير القطعة')+b('grow','＋','تكبير القطعة')+b('actual','الحجم الأصلي'):placeMenu)+(seat(q)?b('pillow','＋ مخدة'):'')+(!photoView()&&!q.parent?b('place','الموقع'):'')+(q.owned?b('edit','المقاس'):b('swap','تبديل'))+(!photoView()&&!q.parent&&k!=='art'?b('rotate','↻ ٩٠°','تدوير القطعة ٩٠ درجة'):'')+b('copy','نسخ','أضف نسخة')+b('remove','حذف','حذف القطعة'):'مثبّتة بالمخطط'}</div>`;
  if(k==='cushion'&&item(q.parent)){const parent=item(q.parent),cushions=children(parent);if(cushions.reduce((s,a)=>s+dims(a)[0],0)>dims(parent)[0])info='عرض المخدات أكبر من الكنبة. وزّعها على كنبة ثانية من القائمة.'}
  }else actions.innerHTML='<span>المس أي قطعة في الغرفة أو اختر صورتها بالأسفل.</span>';
- $('#rNotice').textContent=photoView()?'الصورة للمعاينة. اختر «مجسّم» لرؤية التوزيع التقريبي، أو «صورتي» للرجوع.':info||(D.suggested?'اقتراح مبدئي. راجع الأبواب والممرات بالمخطط.':'الزوايا والأعماق غير المصوّرة تقريبية. النقطة الذهبية تعني معاينة فقط.');
+ $('#rNotice').textContent=photoView()?'الصورة للمعاينة. اختر «مجسّم» لرؤية التوزيع التقريبي، أو «صورتي» للرجوع.':info||(D.scan?'المساحة مستطيلة. تحقّق من الأبعاد والممرات قبل الشراء.':D.suggested?'اقتراح مبدئي. راجع الأبواب والممرات بالمخطط.':'الزوايا والأعماق غير المصوّرة تقريبية. النقطة الذهبية تعني معاينة فقط.');
  strip();controls();picker?.update({p,allowSwap:!!(editable&&p),hasTarget:!!chairs.length});save();request()
 }
 function formDialog(title,html,onApply,action='تطبيق'){
@@ -432,7 +439,7 @@ function roomSize(){
  record();const x=+v.get('width')*10/D.width,y=+v.get('length')*10/D.length;
  for(let k of ['width','length','height'])D[k]=+v.get(k)*10;
  for(let o of D.parts){if(kind(o)==='art')o.s*=o.edge%2?y:x;else if(!o.parent){o.x*=x;o.y*=y}constrain(o)}
- D.measured=true;D.name='غرفتي';changeView('top');refresh()
+ if(D.scan){D.scan.origin.x*=x;D.scan.origin.y*=y}else D.name='غرفتي';D.measured=true;changeView('top');refresh()
  })
 }
 function ownedEditor(type,editing=null,photo=true){
@@ -453,6 +460,92 @@ function ownedEditor(type,editing=null,photo=true){
 }
 
 
+/* A scan owns its room, camera and storage slot. Never reuse a planner's room or line IDs. */
+const independent=route=>/^(scan|new)-l[a-z0-9]+$/.test(route);
+function scanIndex(){
+ const list=mem('room-scans',[]);
+ return Array.isArray(list)?list.filter(s=>independent(s?.route)):[]
+}
+function refreshSpaces(){
+ const select=$('#rSpaces'),scans=scanIndex();
+ select.hidden=!scans.length;if(select.hidden)return;
+ const activeRoute=independent(D.route)?D.route:draftKey==='room-majlis'?'majlis':D.plan?'plan':'saved';
+ const options=[['saved','تصميمي الأساسي'],['majlis','مجلس الضيافة']];
+ if(D.plan)options.push(['plan',D.name]);
+ scans.forEach((s,i)=>options.push([s.route,(scans.length-i)+' · '+s.name]));
+ select.replaceChildren(...options.map(([id,n])=>new Option(n,id,false,activeRoute===id)))
+}
+function switchDraft(key,route){
+ draftKey=key;
+ keep('room-resume',independent(route)?route:'');
+ const url=new URL(location.href);
+ url.hash=route?'room-'+route:'room';url.searchParams.delete('tour');
+ if(url.href!==location.href)history.replaceState(history.state,'',url)
+}
+function applyScan(data){
+ const width=Math.round(data.width),length=Math.round(data.length),height=Math.round(data.height);
+ if(![width,length,height].every(v=>Number.isFinite(v)&&v>0))throw Error('Invalid room dimensions');
+ const origin={x:cl(Number(data.origin?.x)||0,-width/2,width/2),
+ y:cl(Number.isFinite(data.origin?.y)?data.origin.y:length*.7,0,length)};
+ const scan={source:data.source==='camera'?'camera':'files',origin};
+ const isColor=color=>typeof color==='string'&&/^#[0-9a-f]{6}$/i.test(color);
+ if(isColor(data.color))scan.color=data.color;
+ if(Array.isArray(data.wallColors)&&data.wallColors.length===4&&data.wallColors.every(isColor))scan.wallColors=data.wallColors.slice();
+ const id=uid(),old=D,route='scan-'+id;
+ const parts=data.keep===true?clone(old.parts):[],newIds=new Map(parts.map(o=>[o.id,uid()]));
+ const nextRoom={
+  id:'room-design-'+id,route,name:String(data.name||'مساحة ممسوحة').slice(0,90),
+  width,length,height,scan,light:old.light??1,finish:scan.wallColors?'cream':old.finish||'cream',parts,
+  measured:!!data.measured,view:{mode:'bird',yaw:32,zoom:1}
+ };
+ for(const o of parts){
+  o.id=newIds.get(o.id);
+  if(o.parent)o.parent=newIds.get(o.parent);
+  for(const field of ['iid','from','orig','fixture','lock','pose','locked','pinned'])delete o[field];
+  if(kind(o)==='art'){
+   const was=M.wall(old,o.edge||0);
+   o.edge=M.wrap(Math.round(was.a/90)*90)/90;
+   const now=M.wall(nextRoom,o.edge);
+   o.s=(o.s??was.L/2)/Math.max(1,was.L)*now.L;
+  }else if(!o.parent){
+   o.x=(o.x??0)*width/old.width;o.y=(o.y??old.length/2)*length/old.length;
+  }
+ }
+ record();D=nextRoom;original=null;
+ let oversize=false;
+ for(const o of D.parts){
+  constrain(o);
+  const [w,d,h]=dims(o),a=(o.a||0)*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a));
+  if(!o.parent&&(kind(o)==='art'?w>M.wall(D,o.edge).L||h>height:w*c+d*s>width||w*s+d*c>length||h>height))oversize=true;
+ }
+ D.scan.oversize=oversize;
+ view={...D.view};start=clone(D);drag=context=measuring=null;host=undefined;showBefore=comp=false;
+ select(D.parts.find(seat)||D.parts[0]);
+ draftKey='room-'+route;save();
+ if(mem(draftKey,null)?.id===D.id){
+  keep('room-scans',[{route,name:D.name},...scanIndex()]);
+  switchDraft(draftKey,route);
+ }
+ refreshSpaces();refresh();picker.focus('sofa','add');
+ if(mem(draftKey,null)?.id!==D.id||!scanIndex().some(s=>s.route===route))toast('المساحة جاهزة، لكن المتصفح لم يسمح بحفظها على الجهاز');
+ else toast(oversize?'بعض القطع أكبر من المساحة الجديدة. راجع المقاسات.':'أنشأنا مساحة مستقلة، وتصميمك السابق محفوظ.')
+}
+async function scanSpace(){
+ const btn=$('#rScan'),target=box,room=D;if(!btn||btn.disabled)return;
+ btn.disabled=true;btn.setAttribute('aria-busy','true');
+ let applied=false;
+ try{
+  const mod=await import('./scan.js?v=7.0');
+  if(!active||box!==target||D!==room)return;
+  await mod.scanRoom({current:D,hasPieces:D.parts.length>0,onApply:data=>{
+   if(applied||!active||box!==target||D!==room)return;
+   applyScan(data);applied=true
+  }});
+ }catch(error){
+  if(active&&box===target&&!applied&&error?.name!=='AbortError'){console.error(error);toast('تعذّر فتح المسح. أعد المحاولة أو اختر صورة للمكان.')}
+ }finally{btn.disabled=false;btn.removeAttribute('aria-busy')}
+}
+
 function chooseDesign(){
  const form=formDialog('ابدأ من هنا',`<div class="r-start">${[['full','مجلس متكامل','جلسات على أربع جهات مع زلّ وطاولة للمعاينة'],['empty','غرفة فارغة','أدخل المقاس واختر كل قطعة بنفسك'],['garden','ماربيا','كنبة ميونخ وثلاثية ماربيا'],['blue','زيتوني','كنبة جانبية ولوحات كامبريدج'],['date','مساء الرياض','كنبة ميلانو ولوحة الصقر العربي']].map(([v,n,t],i)=>`<label><input type="radio" name="layout" value="${v}" ${!i?'checked':''}><span><b>${n}</b><small>${t}</small></span></label>`).join('')}</div><p class="fine">يمكنك التراجع عن تغيير التنسيق. المخطط المحفوظ يبقى على جهازك.</p>`,v=>{
  let n=v.get('layout');record();const old=D;
@@ -460,7 +553,13 @@ function chooseDesign(){
  if(n==='date'){D.parts[0].pid='790857771';D.parts[1].pid='927209594';D.parts[4].pid='1812148224';D.parts[5].pid='1739828427';D.finish='blush'}
  if(n==='blue'){D.finish='olive';D.parts[1].z=1100}
  if(n==='empty'){D.parts=[];D.name='غرفتي';D.width=old.width;D.length=old.length;D.height=old.height;D.measured=old.measured}
- D.route=old.route;select(D.parts[0]);start=clone(D);changeView(n==='full'?'bird':n==='empty'?'top':'wall');refresh();picker.focus('sofa','add');
+ if(old.scan||old.plan){
+  D.route='new-'+uid();original=null;
+  switchDraft('room-'+D.route,D.route);
+  keep('room-scans',[{route:D.route,name:D.name},...scanIndex()]);
+  refreshSpaces()
+ }else D.route=old.route;
+ select(D.parts[0]);start=clone(D);changeView(n==='full'?'bird':n==='empty'?'top':'wall');refresh();picker.focus('sofa','add');
  if(n==='empty')setTimeout(roomSize,0)
  },'ابدأ التنسيق')
 }
@@ -475,7 +574,7 @@ async function enterTour(focus=false,ar=false){
  button.disabled=true;button.textContent='جارٍ التحميل…';
  const current=box;
  try{
- const mod=await import('./tour.js?v=6.1');
+ const mod=await import('./tour.js?v=7.0');
  if(!active||current!==box)return;
  tour=mod.openTour({D,arrange:()=>arrange(D),src,getPhoto,localPhoto,imageKey,selected,focus,ar,done:()=>tour=null});
  }catch(e){console.error(e);toast('تعذّر فتح الجولة، أعد المحاولة')}
@@ -486,6 +585,7 @@ function tool(ev){
  if(d.cam){changeView(d.cam,d.angle!=null?+d.angle:undefined);return}
  if(d.piece){select(item(d.piece));comp=false;refresh();if(product(cur()))picker.focus(kind(cur()),'add');return}
  switch(d.action){
+ case 'scan':return scanSpace();
  case 'tour':enterTour();break;
  case 'ar':if(!D.parts.some(o=>o.pid&&(seat(o)||kind(o)==='table')))return toast('أضف كرسيًا أو كنبة أو طاولة أولًا');return enterTour(true,true);
  case 'picture':if(D.backdrop&&!photoView())return changeView('photo');return chooseRoomPhoto();
@@ -502,7 +602,7 @@ function tool(ev){
  case 'compare':if(photoView()){showBefore=!showBefore;measuring=null;break}comp=!comp;split=.5;$('#rSplit').value=50;break;
  case 'night':D.light=D.light===0?1:0;break;
  case 'finish':record();D.finish=d.tone;break;
- case 'save':save();toast(mem(draftKey,null)?.id===D.id?'حفظنا تنسيقك على هذا الجهاز':'التخزين غير متاح في المتصفح');return;
+ case 'save':save();toast(JSON.stringify(mem(draftKey,null))===JSON.stringify(D)?'حفظنا تنسيقك على هذا الجهاز':'التخزين غير متاح في المتصفح');return;
  case 'plan':{
  const dialog=$('#dlg');
  dialog.innerHTML=`<div id="rForm"><h2>ارفع مخططك</h2><p>اختر مخطط المنزل كاملًا، أو غرفة أو مجلسًا. حدّد طول جدار معروف، ثم ارسم حدود كل مساحة.</p><div class="r-plan-options"><button class="btn" id="rImport">اختر ملف PDF أو صورة</button><input id="rPlanFile" type="file" hidden accept="application/pdf,image/png,image/jpeg,image/webp"><button class="btn l" id="rTransfer">${D.plan?'حدّث مخططي':'انقل التنسيق الحالي إلى المخطط'}</button><button class="u" id="rContinue">المخططات المحفوظة</button><button class="u" id="rCancelPlan">إلغاء</button></div></div>`;
@@ -533,6 +633,7 @@ function tool(ev){
 }
 function change(e){
  const o=cur(),v=e.target.value;
+ if(e.target.id==='rSpaces'){keep('room-resume',independent(v)?v:'');location.hash='#room-'+v;return}
  if(e.target.id==='rSeats')return changeView('seat',null,v);
  if(!o||o.lock)return;
  if(e.target.id==='rEdge'){
@@ -589,12 +690,21 @@ function dragEnd(e){
 function mount(arg){
  active=true;measuring=null;showBefore=false;
  const personal=mem('room-last',null),example=mem('room-majlis',null),p=P(arg);
- const regular=!arg||arg==='saved'||!!p;
- // Opening the showcase must never replace the visitor's own room.
- const useExample=arg==='majlis'||(regular&&!personal&&!!example)||
-   (arg==='plan'&&example?.id&&lastRoot?.room?.id===example.id);
- draftKey=useExample?'room-majlis':'room-last';
- const saved=useExample?example:personal;
+ const resume=!arg?mem('room-resume',''):arg;
+ const scanRoute=independent(resume)?resume:'';
+ const cached=scanRoute?mem('room-'+scanRoute,null):null;
+ const scan=Array.isArray(cached?.parts)?cached:null;
+ if(scan)arg=scanRoute;
+ else if(scanRoute||arg==='plan'&&!lastRoot?.room){
+  arg='saved';switchDraft('room-last',arg);
+  toast('المساحة غير متاحة على هذا الجهاز. فتحنا التصميم الأساسي.')
+ }
+ const regular=!arg||arg==='saved'||!!p||!!scan?.parts;
+ // The 3D workspace for an imported plan must not overwrite the personal room.
+ const planRoute=arg==='plan'&&lastRoot?.room;
+ const useExample=arg==='majlis'||(regular&&!scan&&!personal&&!!example&&arg!=='saved');
+ draftKey=planRoute?'room-plan-'+lastRoot.room.id:scan?'room-'+scanRoute:useExample?'room-majlis':'room-last';
+ const saved=scan||(useExample?example:personal);
  cv=$('#baytRoom');box=$('#rStudio');frame=0;context=null;drag=null;comp=false;
  view={mode:'wall',yaw:0,zoom:1};
  let reuse=D&&arg===D.route&&arg!=='plan';
@@ -612,6 +722,7 @@ function mount(arg){
  }
  view=D.view||view;start=clone(D);
  }else view=D.view||view;
+ refreshSpaces();
  select(D.parts.find(a=>a.id===lastRoot?.id&&D.plan)||D.parts.find(a=>a.pid===arg)||D.parts.find(seat)||D.parts[0]);
  box.onclick=tool;box.onchange=change;
  picker=BaytPicker({root:$('#furnish'),db,im,look,esc,sar,toast,add:(id,v)=>put(id,v,false),swap:(id,v)=>put(id,v,true),rug:(w,d)=>owned({kind:'rug',w:w*10,d:d*10,h:12,name:'زلّة '+w+' × '+d+' سم'}),upload:type=>ownedEditor(type)});
@@ -639,9 +750,10 @@ function mount(arg){
 function unmount(){tour?.();if(!active)return;active=false;resize?.disconnect();picker?.destroy();cancelAnimationFrame(frame);frame=0;save()}
 const icon=(path)=>`<svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${path}"/></svg>`;
 const html=()=>`<section id="rStudio">
-<div class="r-header"><div><h1 id="rName">صمم منزلك</h1><button data-action="size" id="rSize"></button></div>
+<div class="r-header"><div><h1 id="rName">صمم منزلك</h1><button data-action="size" id="rSize"></button><select id="rSpaces" hidden aria-label="المساحات المحفوظة"></select></div>
 <div><button data-action="new" class="r-strong">تنسيق جديد</button><button id="rUndo" data-action="undo" title="تراجع" aria-label="تراجع">${icon('M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6')}</button><button id="rRedo" data-action="redo" title="إعادة" aria-label="إعادة">${icon('m15 5 6 6-6 6m6-6H10a6 6 0 0 0-6 6')}</button><button data-action="save">حفظ</button></div></div>
 <div class="r-ways">
+<button data-action="scan" id="rScan">${icon('M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M2 12h20M7 10V8l5-3 5 3v2M7 14v2l5 3 5-3v-2M12 14v5')} امسح مساحتك</button>
 <button data-action="plan" id="rPlan">${icon('M3 3h18v18H3zM3 10h9v11M16 9h5')} ارفع مخططك</button>
 <button data-action="picture" id="rPhoto">صوّر المكان</button>
 <button data-action="ar" id="rAR">${icon('M12 2 2 7v10l10 5 10-5V7zM2 7l10 5 10-5m-10 5v10')} الواقع المعزز</button></div>
