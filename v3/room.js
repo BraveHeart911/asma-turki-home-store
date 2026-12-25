@@ -586,7 +586,7 @@ async function enterTour(focus=false,ar=false){
  button.disabled=true;button.textContent='جارٍ التحميل…';
  const current=box;
  try{
- const mod=await import('./tour.js?v=7.2');
+ const mod=await import('./tour.js?v=7.2.1');
  if(!active||current!==box)return;
  tour=mod.openTour({D,arrange:()=>arrange(D),src,getPhoto,localPhoto,imageKey,selected,focus,ar,done:()=>tour=null});
  }catch(e){console.error(e);toast('تعذّر فتح الجولة، أعد المحاولة')}

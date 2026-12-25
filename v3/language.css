@@ -1,0 +1,85 @@
+/* Keep the language choice available without replacing any shopping controls. */
+#top button[data-locale],#home button[data-locale],#rStudio button[data-locale]{
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;background:transparent;min-height:44px;min-width:44px;line-height:1.25;padding:0 4px;color:#233e32;cursor:pointer;font:500 13px Readex,Arial,sans-serif
+}
+#top button[data-locale]:before,#home button[data-locale]:before{
+ content:"";width:16px;height:16px;flex:none;
+ background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' stroke='%23233e32' fill='none' stroke-width='1.6'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cellipse cx='12' cy='12' rx='4.2' ry='10'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E")
+}
+button[data-locale]:hover{text-decoration:underline;text-underline-offset:4px}
+#top .tools{align-items:center}
+#top .logo{flex-shrink:0}
+#top .wm{white-space:nowrap}
+#home main>[data-locale]{align-self:start}
+.embedded #home button[data-locale]{display:none}
+#rStudio button[data-locale]{display:none}
+:lang(en) .roomLeft,:lang(en) .roomDesk,html[lang=en] .prod h2{direction:ltr}
+html[lang=en] #top .logo small{display:none}
+html[lang=en] #top .wm{font-family:Georgia,'Times New Roman',serif;font-size:clamp(20px,1.8vw,29px);font-weight:400;letter-spacing:-.6px}
+html[lang=en] #top{padding-inline:3vw;gap:1.4vw}
+html[lang=en] #nav,html[lang=en] #top .tools{gap:clamp(10px,1vw,18px);font-size:13px}
+html[lang=en] #top .plan{padding-inline:12px}
+html[lang=en] .filmCopy h1{font:400 clamp(44px,5.5vw,98px)/1.02 Georgia,serif;letter-spacing:-.04em;white-space:normal;max-width:9em;margin:14px 0}
+html[lang=en] .filmCopy{left:auto;right:5%;width:36%;max-width:36%}
+html[lang=en] .filmCopy p{max-width:26em;font-size:clamp(14px,1.3vw,21px);line-height:1.58}
+html[lang=en] .buy{padding:28px var(--g) 50px 0}
+html[lang=en] :is(h1,h2,h3,bdi,.wm,.btn){overflow-wrap:break-word}
+html[lang=en] .curated .sline b{font-size:clamp(17px,1.95vw,26px)}
+html[lang=en] #rStudio .r-ways button,html[lang=en] #rStudio .r-cams button{line-height:1.25}
+html[lang=en] #rStudio .r-header{flex-wrap:wrap;gap:6px}
+html[lang=en] .tools>*{flex-shrink:0}
+html[lang=en] #top .tools .plan{white-space:nowrap}
+html[lang=en] .r-frame button,html[lang=en] .fp-kinds button{font-size:12px}
+@media(max-width:1470px){
+ html[lang=en] #nav{display:none}
+ html[lang=en] #top .tools{gap:clamp(14px,2.15vw,32px);font-size:14px}
+ html[lang=en] #top .tools .compactMenu{display:inline-flex}
+ html[lang=en] #top{justify-content:space-between}
+}
+@media(max-width:1330px){
+ #top #nav{display:none}
+ #top .tools .compactMenu{display:inline-flex}
+ #top{justify-content:space-between}
+}
+@media(max-width:900px){
+ html[lang=en] .buy{padding:22px var(--g) 40px}
+ html[lang=en] #top .tools{font-size:13px;gap:11px}
+ html[lang=en] #top .wm{font-size:21px}
+ html[lang=en] #top .filmCopy{max-width:44%}
+}
+@media(max-width:760px){
+ #top .tools{gap:9px}
+ html[lang=en] #top .tools .plan:before{display:none}
+}
+@media(max-width:700px){
+ #top .tools .compactMenu,html[lang=en] #top .tools .compactMenu{display:none}
+ #top,html[lang=en] #top{gap:4px;padding-inline:3.6vw}
+ #top button[data-locale]{padding:0;font-size:12px;gap:4px}
+ #top .tools,html[lang=en] #top .tools{gap:clamp(6px,2.8vw,16px)}
+ html[lang=en] #top .wm{font-size:clamp(17px,5.1vw,25px)}
+ html[lang=en] #top .tools .plan{font-size:12px;padding:0 9px}
+ html[lang=en] .filmCopy{left:6%;right:6%;width:auto;max-width:none}
+ html[lang=en] .filmCopy h1{font-size:clamp(32px,9vw,55px);max-width:100%;margin:9px 0 6px}
+ html[lang=en] .filmCopy p{font-size:13px}
+ html[lang=en] #dock{font-size:11px}
+ html[lang=en] .filmBar{gap:6px}
+ html[lang=en] .shot b{font-size:12px;white-space:normal}
+ html[lang=en] .shopFrame{font-size:12px;padding-inline:10px;white-space:nowrap}
+ html[lang=en] #palette button{gap:6px}
+ html[lang=en] .szone .sh h2{font-size:clamp(23px,6.5vw,36px)}
+ html[lang=en] .shop .sh a{font-size:12px}
+ html[lang=en] .sh{flex-wrap:wrap}
+ html[lang=en] .curated .sline b{font-size:17px;line-height:1.3}
+ #rStudio button[data-locale]{display:inline-flex;min-height:35px}
+}
+@media(max-width:390px){
+ #top button[data-locale]:before,#top .tools .plan:before{display:none}
+ #top .tools .plan,html[lang=en] #top .tools .plan{padding-inline:8px}
+}
+@media(max-width:355px){#top .wm{font-size:24px}#top .logo small{letter-spacing:1px}html[lang=en] #top .tools .plan{font-size:11px}}
+@media(min-width:701px){
+ html[lang=en] .sFilm:after{background:linear-gradient(270deg,rgba(10,22,17,.82),rgba(14,26,20,.6) 26%,transparent 53%),linear-gradient(0deg,#0b120bb8,transparent 25%)}
+ html[lang=en] .filmCopy{width:31%;max-width:31%;right:4.3%}
+ html[lang=en] .filmCopy h1{font-size:clamp(39px,4.85vw,94px)}
+}
+html[lang=en] .r-product small{white-space:normal;overflow-wrap:anywhere}
