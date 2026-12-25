@@ -1,4 +1,5 @@
-import {rearCamera,lensField} from './camera.js?v=7.1';
+import {zoomBar} from './zoom.js?v=7.2';
+import {rearCamera,lensField} from './camera.js?v=7.2';
 import './scan-vision.js?v=7.1';
 import {clamp,rad,wrap,optics,fromSensor,measure,jpegFov} from './scan-math.js?v=7.1';
 const names=['الأمام','اليمين','الخلف','اليسار'],indices=[0,1,2,3],colors={floor:'#68eed2',ceiling:'#ffd276'};
@@ -30,12 +31,12 @@ function paintColor(s){
  const max=[...bins.values()].sort((a,b)=>b[3]-a[3])[0];
  return max?'#'+max.slice(0,3).map(v=>round(v/max[3]*.92+16).toString(16).padStart(2,'0')).join(''):'#eadfce'
 }
-function snapshot(source,kind,pose,fov){
+function snapshot(source,kind,pose,fov,crop=1){
  const w=source.videoWidth||source.naturalWidth,h=source.videoHeight||source.naturalHeight;
  if(!w||!h||Math.min(w,h)<110)throw Error('الصورة صغيرة جدًا. اختر لقطة أوضح.');
  const c=document.createElement('canvas'),s=Math.min(1,900/Math.max(w,h),660/w);
  c.width=round(w*s);c.height=round(h*s);
- const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(source,0,0,c.width,c.height);
+ const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(source,(w-w/crop)/2,(h-h/crop)/2,w/crop,h/crop,0,0,c.width,c.height);
  const pixels=ctx.getImageData(0,0,c.width,c.height),data=pixels.data;
  let sum=0,square=0,n=0,fingerprint=[];
  for(let y=5;y<c.height;y+=13)for(let x=5;x<c.width;x+=13){
@@ -87,7 +88,7 @@ export function scanRoom({current,hasPieces,onApply}){
  shutdown();
  page('start','١ من ٣ · تجهيز الكاميرا',`<div class="sc-hero"><div class="sc-art">${preview(5,4,2.9,0,.5,[],true)}<p>قف قرب الوسط ولفّ يمينًا من نفس النقطة.<br>صوّر كل جدار مرة واحدة.</p></div>
  <div class="sc-start"><div class="sc-label">مسح تجريبي للغرف والمجالس المستطيلة</div><h2 class="sc-heading">أربع لقطات من مكانك</h2>
- <p class="sc-blurb">أمسك الآيباد بالطول ووجّه الكاميرا مباشرة إلى الجدار. يكفي ظهور جزء من التقاء الأرض بالجدار. إذا كان المكان ضيقًا، اختر «قياس قريب» ووجّه المؤشر نحو خط الأرضية. حافظ على ارتفاع العدسة أثناء الدوران.</p>
+ <p class="sc-blurb">أمسك الجهاز بالطول ووجّه الكاميرا مباشرة إلى الجدار. يكفي ظهور جزء من التقاء الأرض بالجدار. إذا كان المكان ضيقًا، اختر «قياس قريب» ووجّه المؤشر نحو خط الأرضية. حافظ على ارتفاع العدسة أثناء الدوران.</p>
  <label for="scHeight">ارتفاع العدسة الخلفية عن الأرض</label><div class="sc-unit"><input id="scHeight" inputmode="decimal" placeholder="مثلاً ١٢٠" value="${height||''}"><span>سم</span></div>
  <small>قس المسافة من الأرض إلى عدسة الكاميرا وقت التصوير. نستخدمها لضبط مقياس الغرفة.</small>
  <details ${reference?'open':''}><summary>تحسين الدقة بقياس معروف أو ضبط العدسة</summary><label for="scRef">طول الجدار الأمامي من ركن لركن (اختياري)</label><div class="sc-unit"><input id="scRef" inputmode="decimal" placeholder="العرض الفعلي" value="${reference||''}"><span>سم</span></div>
@@ -140,11 +141,11 @@ export function scanRoom({current,hasPieces,onApply}){
  function capture(camera,msg=''){
  page(camera?'camera':'files','٢ من ٣ · تصوير الجدران',`<div class="sc-head"><h2 class="sc-heading" id="scTarget"></h2><span id="scCount"></span></div>
  ${camera?'<div class="sc-lenses"><select id="scLens" aria-label="عدسة المسح" disabled><option>الكاميرا الخلفية</option></select><label class="sc-opt"><input type="checkbox" id="scNear">قياس قريب</label><small id="scLensInfo"></small></div>':''}
- <div class="sc-work"><div><div class="sc-picture" ${camera?'':'hidden'}><video id="scVideo" autoplay playsinline muted></video><div class="sc-guide"></div><div class="sc-cross"></div></div>
- ${camera?'<div class="sc-guidance"><span id="scLiveText">وجّه العدسة نحو الأرضية</span><span id="scMotion">جارٍ الاتصال…</span></div>'+err:''}
+ <div class="sc-work"><div><div class="sc-picture" ${camera?'':'hidden'}><video id="scVideo" disablepictureinpicture autoplay playsinline muted></video><div class="sc-guide"></div><div class="sc-cross"></div></div>
+ ${camera?zoomBar('sc')+'<div class="sc-guidance"><span id="scLiveText">وجّه العدسة نحو الأرضية</span><span id="scMotion">جارٍ الاتصال…</span></div>'+err:''}
  ${camera?'<div class="sc-actions"><button id="scSnap" class="sc-go" disabled>التقاط</button><button id="scPause">إيقاف الكاميرا</button></div>':'<div class="sc-art">'+preview(5,4,2.9,0,.5,[],true)+'<p>الأمام ← اليمين ← الخلف ← اليسار</p></div>'}
  ${stripEl}</div>
- <div class="sc-panel"><h3 id="scHint"></h3><p class="sc-blurb">لا تحتاج لإظهار الجدار كاملًا. عدّل ميل العدسة إلى الأسفل مع ثبات ارتفاعها. في «قياس قريب» نستخدم حساس الحركة ونقيس السقف بلقطة إضافية.</p>
+ <div class="sc-panel"><h3 id="scHint"></h3><p class="sc-blurb">قرّب بإصبعين أو بالشريط، واضغط «الأوسع» لإظهار أكبر مساحة. يكفي جزء من الجدار. عدّل ميل العدسة إلى الأسفل مع ثبات ارتفاعها. في «قياس قريب» نستخدم حساس الحركة ونقيس السقف بلقطة إضافية.</p>
  ${camera?'<label class="sc-opt"><input type="checkbox" id="scAuto" checked>التقاط تلقائي بعد أول صورة عند ثبات الاتجاه</label>':'<div class="sc-actions"><button class="sc-go" id="scResume">تشغيل الكاميرا</button><button id="scNativeBtn">تصوير جدار</button></div>'}
  ${camera?"":err}<div class="sc-actions"><button id="scMore">اختيار صور</button><button class="sc-go" id="scNext">مراجعة المساحة</button></div>
  <small>اختر لقطة واحدة أو أربع صور مرتبة من الأمام باتجاه اليمين. إذا كانت الصور مائلة، عدّل ميل العدسة في المراجعة.</small>
@@ -167,7 +168,7 @@ export function scanRoom({current,hasPieces,onApply}){
  capture(true);
  try{
  const video=$('video');
- camera=rearCamera({video,select:$('#scLens'),note:$('#scLensInfo'),
+ camera=rearCamera({video,select:$('#scLens'),note:$('#scLensInfo'),bar:$('.cam-zoom'),
  change(){stream=null;$('#scSnap').disabled=true},
  ready(feed){stream=feed},
  fail(e){
@@ -181,10 +182,10 @@ export function scanRoom({current,hasPieces,onApply}){
  liveFrame=requestAnimationFrame(tick);if(now-then<75)return;then=now;
  const q=currentPose(),ready=camera?.stable&&video.readyState>=2&&video.videoWidth>0;
  $('#scSnap').disabled=!ready;
- if(!ready)return;
+ if(!ready){steady=0;return}
  const target=q?.yaw!=null&&firstHeading!=null?wrap(firstHeading+active*90-q.yaw):null;
  const balanced=q&&Math.abs(angle(q.roll))<6&&angle(q.pitch)>-12&&angle(q.pitch)<55;
- let level='ثبّت الآيباد بشكل عمودي',hint='يكفي جزء من خط الأرضية';
+ let level='ثبّت الجهاز بشكل عمودي',hint='يكفي جزء من خط الأرضية';
  if(q){
  level=Math.abs(angle(q.roll))>6?'عدّل ميل الجهاز الجانبي':angle(q.pitch)>55?'ارفع العدسة قليلًا':angle(q.pitch)<-12?'اخفض العدسة قليلًا':'الميل '+angle(q.pitch)+'°';
  if(target!=null&&Math.abs(target)>6)hint='لفّ '+(target>0?'يمينًا':'يسارًا')+' '+round(Math.abs(target))+'°';
@@ -196,7 +197,7 @@ export function scanRoom({current,hasPieces,onApply}){
  if(fresh&&target!=null&&Math.abs(target)>12)hint='لفّ '+(target>0?'يمينًا':'يسارًا')+' '+round(Math.abs(target))+'°';
  level=fresh?'الميل '+angle(q.pitch)+'°':'';
  }
- if(!near&&auto&&!stopped&&balanced&&still&&target!=null&&Math.abs(target)<6&&!photos[active]){
+ if(!near&&!camera.zooming&&auto&&!stopped&&balanced&&still&&target!=null&&Math.abs(target)<6&&!photos[active]){
  steady=steady||now;hint='اثبت لحظة لالتقاط الجدار';if(now-steady>1100){steady=0;take(true);return}
  }else steady=0;
  prior=q;
@@ -219,7 +220,7 @@ export function scanRoom({current,hasPieces,onApply}){
  const q=currentPose();
  if(near){
  if(!q||performance.now()-q.at>950){message('نحتاج إذن الحركة لتحديد الميل. اسمح به أو ألغِ القياس القريب.');return}
- if(Math.abs(angle(q.roll))>10){message('سوِّ الآيباد جانبيًا واجعل الخط أفقيًا.');return}
+ if(Math.abs(angle(q.roll))>10){message('سوِّ الجهاز جانبيًا واجعل الخط أفقيًا.');return}
  const heading=firstHeading!=null&&q.yaw!=null?wrap(firstHeading+active*90-q.yaw):0;
  if(Math.abs(heading)>15){message('واجه الجدار المطلوب قبل القياس.');return}
  const tilt=q.pitch/rad*(topShot?-1:1);
@@ -232,7 +233,7 @@ export function scanRoom({current,hasPieces,onApply}){
  }
  }
  if(!near&&q&&(Math.abs(angle(q.roll))>16||Math.abs(angle(q.pitch))>55)){message('اجعل العدسة في مواجهة الجدار وعدّل ميل الجهاز.');return}
- try{const shot=snapshot($('video'),'camera',q,lensField(fov,camera.ratio));shot.lensRatio=camera.ratio;
+ try{const shot=snapshot($('video'),'camera',q,lensField(fov,camera.ratio),camera.crop);shot.lensRatio=camera.ratio;
  if(near){
  shot.aim=true;shot.floor={y:shot.h/2,slope:Math.tan(q.roll),confidence:1,manual:true};shot.ceiling=null;shot.color=paintColor(shot);
  }

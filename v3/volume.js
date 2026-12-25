@@ -2,7 +2,27 @@
 window.BaytSpace=(()=>{
 const rad=Math.PI/180,cl=(x,a,b)=>Math.max(a,Math.min(x,b)),wrap=a=>(a%360+360)%360;
 const extraMasks={'534968790':[82,124,742,356,'M82 396 L82 265 Q96 227 150 226 L150 175 Q230 119 450 127 Q773 124 752 225 L816 259 L824 424 L807 479 L785 479 L777 442 H124 L110 479 L96 479 Z'],'1349566385':[16,52,403,160,'M16 193 L17 136 L25 96 L50 89 L66 52 L367 52 L382 88 L408 96 L419 146 L417 213 L404 213 L401 202 L30 202 L27 212 L16 212 Z']};
-const bounds=(o,p)=>{const k=p?.kind||o.kind,l=({'798360236':[1200,1200,450],'518960554':[1550,1170,450],'2074410439':[1200,1200,430],'1900763842':[1000,580,530]})[p?.id]||({sofa:[2200,910,923],chair:[830,820,940],table:[1000,640,490],tree:[440,440,1600],cushion:[480,180,480],art:[740,55,920],rug:[3000,2000,14],accessory:[230,190,310],scent:[155,130,260],custom:[950,700,900]})[k]||[500,500,500];
+// Visual estimates in millimetres at the seller's reference width.
+// Columns: width, depth, height, weak depth evidence. The width in store.json
+// wins. If a measured depth or height is ever supplied it wins independently.
+// Heights use apparent frame height / width, adjusted for projection.
+// Munich main has a rear three-quarter view with orthogonal base edges.
+// The side close-ups constrain the Munich and Milano side lengths. For
+// front-only photos, foreshortening of the seat is only a rough depth prior.
+const photoSizes={
+ '245987653':[2500,870,910,false],
+ '695786585':[2000,870,960,false],
+ '790857771':[2000,940,990,false],
+ '534968790':[2000,880,900,true],
+ '1349566385':[2700,1000,1010,true]
+};
+function sofaSize(p){
+ const ref=photoSizes[p?.id];
+ if(!ref||p?.kind!=='sofa'||!(p.w>0))return null;
+ const k=p.w/ref[0];
+ return {w:p.w,d:p.d||Math.round(ref[1]*k),h:p.h||Math.round(ref[2]*k),weak:ref[3]&&!p.d,estimatedD:!p.d,estimatedH:!p.h}
+}
+const bounds=(o,p)=>{const fit=sofaSize(p);if(fit)return [fit.w,fit.d,fit.h];const k=p?.kind||o.kind,l=({'798360236':[1200,1200,450],'518960554':[1550,1170,450],'2074410439':[1200,1200,430],'1900763842':[1000,580,530]})[p?.id]||({sofa:[2200,910,923],chair:[830,820,940],table:[1000,640,490],tree:[440,440,1600],cushion:[480,180,480],art:[740,55,920],rug:[3000,2000,14],accessory:[230,190,310],scent:[155,130,260],custom:[950,700,900]})[k]||[500,500,500];
 return (k==="sofa"&&p?[p.w||l[0],p.d||l[1],p.h||l[2]]:[o.w||p?.w||l[0],o.d||p?.d||l[1],o.h||p?.h||l[2]]).map(v=>Math.max(1,Number(v)))};
 function floorPoly(D){let w=D.width/2,l=D.length;return D.poly||[[-w,0],[w,0],[w,l],[-w,l]]}
 function wall(D,n=0){let P=floorPoly(D),k=(n%P.length+P.length)%P.length,A=P[k],B=P[(k+1)%P.length],dx=B[0]-A[0],dy=B[1]-A[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L;return {L,a:wrap(Math.atan2(dy,dx)/rad),at:(s,t=0,z=0)=>[A[0]+ux*s-uy*t,A[1]+uy*s+ux*t,z],offset:(x,y)=>(x-A[0])*ux+(y-A[1])*uy,side:(x,y)=>(y-A[1])*ux-(x-A[0])*uy}}
@@ -230,5 +250,5 @@ if(hit&&V.mark){
 }
 c.restore();return {...cam,hits}
 }
-return {render,wall,place,bounds,wrap,floorPoly,camera}
+return {render,wall,place,bounds,wrap,floorPoly,camera,sofaSize}
 })();

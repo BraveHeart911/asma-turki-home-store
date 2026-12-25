@@ -1,3 +1,4 @@
+import {attachZoom} from './zoom.js?v=7.2';
 // Keep the full stream and only offer zoom values or lenses exposed by the browser.
 const rear=/rear|back|environment|خلف|arrière|trasera|rück|posteriore/i;
 const front=/front|user|أمام|امام|facetime|avant|selfie/i;
@@ -8,10 +9,13 @@ function info(t){
  return {s,c}
 }
 export function lensField(field,ratio){
- return Math.min(123,Math.max(25,360/Math.PI*Math.atan(Math.tan(field*Math.PI/360)/ratio)))
+ return Math.min(150,Math.max(1,360/Math.PI*Math.atan(Math.tan(field*Math.PI/360)/ratio)))
 }
-export function rearCamera({video,select,note,ready,fail,change}){
+export function rearCamera({video,select,note,ready,fail,change,bar,zoomed}){
  let run=0,stream=null,dead=false,ratio=1,choices=[],base,devices=[],initialZoom,stable=false;
+ const zoomUI=bar&&attachZoom({video,bar,note,switchWide:v=>setup('wide',v),onZoom(v){
+ ratio=v;if(stable)zoomed?.()
+ }});
  const selectOption=(key,title,id,scale=1,zoom)=>({key,title,id,scale,zoom});
  const current=t=>t===run&&!dead;
  const add=q=>{if(!choices.some(o=>o.key===q.key))choices.push(q)};
@@ -24,12 +28,12 @@ export function rearCamera({video,select,note,ready,fail,change}){
  if(id&&s.deviceId&&s.deviceId!==id){stop(feed);throw Error('device')}
  if(!track||s.facingMode==='user'||front.test(track.label||'')&&!rear.test(track.label||'')){stop(feed);throw Error('front')}
  stream=feed;
- track.addEventListener('ended',()=>{if(current(t)&&stream===feed)fail(Error('ended'))},{once:true});
+ track.addEventListener('ended',()=>{if(!dead&&stream===feed)fail(Error('ended'))},{once:true});
  return track
  }
- async function setup(request){
+ async function setup(request,goal){
  if(dead)return;
- const t=++run;stable=false;select.disabled=true;note.textContent='جارٍ ضبط الكاميرا الخلفية…';change?.();
+ const t=++run;stable=false;zoomUI?.pause();select.disabled=true;note.textContent='جارٍ ضبط الكاميرا الخلفية…';change?.();
  try{
  let track=stream?.getVideoTracks()[0];
  if(!track)track=await connect(null,t);
@@ -80,19 +84,37 @@ export function rearCamera({video,select,note,ready,fail,change}){
  }
  }
  if(!current(t))return;
- if(video.srcObject!==stream){video.srcObject=stream;video.muted=true;video.playsInline=true;
+ if(video.srcObject!==stream){
+ // Let a just-opened dialog lay out its inline video before starting it.
+ await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ if(!current(t))return;
+ video.muted=true;video.playsInline=true;video.srcObject=stream;
+ // Some WebKit sessions stall before the first frame. Reattach the same
+ // stream once without acquiring another camera or prompting again.
+ for(let attempt=0;attempt<2;attempt++){
  let timeout;
- try{await Promise.race([video.play(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('video')),10000)})])}
- finally{clearTimeout(timeout)}}
+ try{
+ await Promise.race([video.play(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('video')),attempt?7500:3500)})]);
+ break
+ }catch(e){
+ if(!current(t))return;
+ if(!video.paused&&video.readyState>=2&&video.videoWidth)break;
+ if(attempt||e.name==='NotAllowedError')throw e;
+ video.pause();video.srcObject=null;video.srcObject=stream
+ }finally{clearTimeout(timeout)}
+ }
+ }
  if(!current(t))return;
  select.replaceChildren(...choices.map(o=>new Option(o.title,o.key)));
  select.value=opt.key;select.disabled=choices.length<2;
  note.textContent=warning+(ratio<1?'العدسة الواسعة · مجال الرؤية تقديري.':choices.length>1?'اختر العدسة الأنسب من القائمة.':'نعرض الإطار كاملًا. لم يوفر المتصفح عدسة أوسع.');
+ zoomUI?.set({track,scale:opt.scale,zoom:opt.zoom,canZoom:!warning,hasWide:choices.some(o=>o.key==='wide'&&o.id!==opt.id),goal});
+ if(warning)note.textContent=warning+note.textContent;
  stable=true;ready?.(stream,ratio)
  }catch(e){if(current(t))fail(e)}
  }
  select.onchange=()=>setup(select.value);
- return {open:()=>setup(),get ratio(){return ratio},get stable(){return stable},close(){
- dead=true;++run;stable=false;select.onchange=null;stop(stream);stream=null;video.pause();video.srcObject=null
+ return {open:()=>setup(),get ratio(){return ratio},get crop(){return zoomUI?.crop||1},get zooming(){return zoomUI?.recent||zoomUI?.busy},get stable(){return stable&&!zoomUI?.busy},close(){
+ dead=true;++run;zoomUI?.close();stable=false;select.onchange=null;stop(stream);stream=null;video.pause();video.srcObject=null
  }}
 }

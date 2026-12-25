@@ -1,4 +1,5 @@
-import {rearCamera,lensField} from './camera.js?v=7.1';
+import {zoomBar} from './zoom.js?v=7.2';
+import {rearCamera,lensField} from './camera.js?v=7.2';
 import {fromSensor,rad,clamp,wrap} from './scan-math.js?v=7.1';
 
 export function sizeLabel(item){
@@ -7,7 +8,10 @@ export function sizeLabel(item){
  return 'العرض '+cm(item.w)+' سم · مقياس ثابت'
 }
 export function sizeNote(item){
- return item.kind==='sofa'?'العمق والارتفاع تقديريان.':'المقاسات تقريبية.'
+ const fit=window.BaytSpace.sofaSize(item.p);
+ if(!fit)return 'المقاسات تقريبية.';
+ const d='العمق '+Math.round(item.d/10),h='الارتفاع '+Math.round(item.h/10);
+ return d+' سم · '+h+' سم'+(fit.estimatedD||fit.estimatedH?' · تقدير من الصور':'')+(fit.weak?'، دقة العمق أقل.':'.')
 }
 // Project the unscaled 3D mesh onto the complete camera frame. A tap intersects
 // the ground plane using lens height and attitude. Rotation only, no SLAM.
@@ -17,11 +21,11 @@ export function liveView({host,renderer,item,root,scene,camera,point,onClose}){
  section.innerHTML=`<header><div><b id="lfSize"></b><small id="lfNote"></small></div><button id="lfBack">رجوع</button></header>
  <div id="lfStage"><div id="lfFrame"><video playsinline autoplay muted></video></div></div>
  <footer>
- <div id="lfPrompt" role="status">جارٍ تشغيل الكاميرا…</div>
+ ${zoomBar('lf')}<div id="lfPrompt"  role="status">جارٍ تشغيل الكاميرا…</div>
  <div id="lfSettings"><label>ارتفاع العدسة عن الأرض <span><input id="lfHeight" inputmode="decimal" placeholder="سم" autocomplete="off"> سم</span></label>
  <select id="lfLens" aria-label="العدسة الخلفية" disabled><option>الكاميرا الخلفية</option></select>
  <button id="lfRotate" disabled>تدوير ٤٥°</button><button id="lfReset" disabled>إعادة الوضع</button></div>
- <small id="lfInfo"></small><small>معاينة تقديرية من نقطة ثابتة. للتجول حول القطعة استخدم عارض آبل.</small></footer>`;
+ <small id="lfInfo"></small><small>معاينة تقديرية من مكانك. الزوم يغيّر المشهد كاملًا.</small></footer>`;
  const at=s=>section.querySelector(s),stage=at('#lfStage'),frame=at('#lfFrame'),video=at('video'),height=at('#lfHeight'),canvas=renderer.domElement;
  const prompt=t=>at('#lfPrompt').textContent=t;
  at('#lfSize').textContent=sizeLabel(item);
@@ -55,7 +59,7 @@ export function liveView({host,renderer,item,root,scene,camera,point,onClose}){
  if(!placed&&heightOK()&&view?.stable&&zero===null){zero=a.yaw;prompt(instruction())}
  };
  function configure(){
- if(closed||!view?.stable||!video.videoWidth||!stage.clientWidth)return;
+ if(closed||!view||!video.videoWidth||!stage.clientWidth)return;
  const w=video.videoWidth,h=video.videoHeight;
  const z=Math.min(stage.clientWidth/w,stage.clientHeight/h),W=Math.round(w*z),H=Math.round(h*z);
  if(W<1||H<1)return;
@@ -76,7 +80,7 @@ export function liveView({host,renderer,item,root,scene,camera,point,onClose}){
  function draw(time){
  if(closed)return;
  raf=requestAnimationFrame(draw);
- if(!placed||!dirty||time-last<32)return;
+ if(!placed||!dirty||time-last<32||!view?.stable)return;
  last=time;dirty=false;orient();
  renderer.render(scene,camera);canvas.hidden=false
  }
@@ -109,13 +113,13 @@ export function liveView({host,renderer,item,root,scene,camera,point,onClose}){
  if(down&&e.pointerId===down.pointerId&&Math.hypot(down.clientX-e.clientX,down.clientY-e.clientY)<14)place(e)
  },events);height.oninput=reset;
  host.addEventListener('cancel',e=>{e.preventDefault();e.stopImmediatePropagation();close()},{...events,capture:true});
- window.addEventListener('pagehide',close,events);
+ window.addEventListener('pagehide',close,events);window.addEventListener('hashchange',close,events);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)close()},events);
  if(window.DeviceOrientationEvent?.requestPermission)try{DeviceOrientationEvent.requestPermission().catch(()=>{})}catch{}
  window.addEventListener('deviceorientation',orientation,events);
  video.addEventListener('resize',configure,events);observer=new ResizeObserver(configure);observer.observe(stage);
- view=rearCamera({video,select:at('#lfLens'),note:at('#lfInfo'),change(){reset();prompt('جارٍ ضبط العدسة…')},
- ready(){configure();reset()},fail(){view.close();at('#lfInfo').textContent='';prompt('تعذّر تشغيل الكاميرا الخلفية. اسمح لسفاري بالكاميرا أو ارجع لعارض آبل.')}});
+ view=rearCamera({video,select:at('#lfLens'),note:at('#lfInfo'),bar:at('.cam-zoom'),zoomed:configure,change(){canvas.hidden=true;prompt('جارٍ ضبط العدسة…')},
+ ready(){configure();if(!placed)reset();else prompt('المقاس ثابت. غيّر الزوم أو المس الأرض لنقل القطعة.')},fail(){view.close();at('#lfInfo').textContent='';prompt('تعذّر تشغيل الكاميرا الخلفية. اسمح لسفاري بالكاميرا أو ارجع لعارض آبل.')}});
  view.open();raf=requestAnimationFrame(draw);
  return close
 }

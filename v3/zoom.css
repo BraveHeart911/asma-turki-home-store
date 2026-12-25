@@ -1,0 +1,55 @@
+/* Camera controls are separate from all model-space transforms. */
+:is(#roomScan,#visit) .cam-zoom{display:grid;grid-template-columns:44px minmax(46px,1fr) 44px 50px auto;gap:7px;align-items:center;margin:8px auto;max-width:580px;font-family:Readex,Tahoma,sans-serif}
+:is(#roomScan,#visit) .cam-zoom button{display:grid;place-items:center;background:#15483e;color:#fff;border:none;box-shadow:none;border-radius:22px;padding:0;min-width:44px;min-height:44px;font:500 26px/1 system-ui;touch-action:manipulation}
+:is(#roomScan,#visit) .cam-zoom button:last-child{background:#e2eee8;color:#194c43;font:500 13px/1.3 Readex,Tahoma,sans-serif;padding:0 12px}
+:is(#roomScan,#visit) .cam-zoom button:disabled{opacity:.5}
+:is(#roomScan,#visit) .cam-zoom output{font:600 16px/1.25 system-ui;text-align:center;letter-spacing:-.5px;font-variant-numeric:tabular-nums;color:#164339;white-space:nowrap}
+:is(#roomScan,#visit) .cam-zoom input[type=range]{appearance:none;-webkit-appearance:none;display:block;position:static;min-width:0;max-width:none;width:100%;height:44px;min-height:44px;margin:0;padding:0 1px;background:transparent;cursor:pointer;touch-action:none;outline-offset:2px}
+.cam-zoom input[type=range]::-webkit-slider-runnable-track{height:5px;background:linear-gradient(to right,#1a6353 var(--fill,0%),#d0ded6 var(--fill,0%));border-radius:5px}
+.cam-zoom input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:23px;height:23px;margin-top:-9px;border-radius:50%;background:white;border:2px solid #16493f;box-shadow:0 1px 6px #14392b31}
+.cam-zoom input[type=range]::-moz-range-track{background:#dae5df;height:5px;border-radius:5px}
+.cam-zoom input[type=range]::-moz-range-thumb{background:white;border:2px solid #16493f;border-radius:50%;width:21px;height:21px}
+#roomScan .sc-picture:has(#scVideo),#visit #lfFrame{overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#roomScan #scVideo,#visit #lfFrame video{pointer-events:none;transform-origin:50% 50%}
+#roomScan .sc-picture .sc-guide,#roomScan .sc-picture .sc-cross{pointer-events:none}
+#visit #liveFurniture footer{padding-top:2px}
+#visit #lfSettings{margin:4px auto}
+#visit #lfFrame{isolation:isolate}
+#visit #lfFrame canvas{z-index:1}
+#visit #arWide{color:#103c32;background:#e4f2e9;font-weight:600}
+@media(max-width:560px),(max-height:570px){
+ :is(#roomScan,#visit) .cam-zoom{gap:4px;grid-template-columns:44px minmax(30px,1fr) 44px 43px auto;margin:3px auto}
+ :is(#roomScan,#visit) .cam-zoom output{font-size:14px}
+ :is(#roomScan,#visit) .cam-zoom button:last-child{padding:0 8px;font-size:12px}
+ #visit #liveFurniture small{font-size:10.5px}
+ #visit #lfSettings{margin:2px auto}
+ #roomScan .sc-guidance{padding:5px 7px;margin:3px 0}
+ #roomScan .sc-lenses{gap:4px 10px}
+ #roomScan .sc-lenses #scLensInfo{line-height:1.4;font-size:11px}
+}
+@media(max-height:650px) and (orientation:portrait){
+ #roomScan .sc-picture #scVideo{height:32dvh}
+ #roomScan:has(#scSnap) .sc-main{padding-top:5px}
+ #roomScan .sc-head{margin-bottom:0}
+ #roomScan:has(#scSnap) .sc-actions{margin:5px 0}
+ #roomScan:has(#scSnap) .sc-nav{padding-top:7px;padding-bottom:7px}
+ #roomScan:has(#scSnap) .sc-error:not(:empty){padding:4px 8px;font-size:12px;margin:4px 0}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #visit #liveFurniture{grid-template-columns:minmax(0,1fr) min(44%,310px)}
+ #visit #lfSettings label{width:auto}
+ #visit #liveFurniture footer{padding:3px 8px 8px}
+ #visit #liveFurniture header{padding:6px 8px}
+ #roomScan:has(#scSnap) .sc-work{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+ #roomScan .sc-picture #scVideo{height:43dvh}
+}
+#roomScan.place-photo[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+#roomScan .ph-content{display:grid;grid-template-rows:minmax(150px,1fr) auto;width:100%;max-width:1140px;margin:0 auto;padding:10px 14px max(12px,env(safe-area-inset-bottom))}
+#roomScan .ph-content .sc-picture{min-height:0;min-width:0}
+#roomScan .ph-content #scVideo{position:absolute;inset:0;width:100%;height:100%}
+#roomScan .ph-options{margin:auto;max-width:605px;width:100%;text-align:center}
+#roomScan .ph-options .sc-lenses{justify-content:center}
+@media(orientation:landscape) and (max-height:660px){
+ #roomScan .ph-content{grid-template-columns:minmax(0,1fr) min(46%,340px);grid-template-rows:minmax(0,1fr);gap:12px}
+ #roomScan .ph-options{overflow:auto;max-height:100%}
+}

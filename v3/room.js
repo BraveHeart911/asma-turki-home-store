@@ -134,7 +134,8 @@ function chooseRoomPhoto(){
  dialog.innerHTML=`<div id="rForm"><h2>صورة المكان</h2>
  <p>صوّر الجدار والأرضية معًا، واترك في الصورة شيئًا تعرف عرضه لضبط الحجم.</p>
  <div class="r-plan-options">
- <button class="btn" id="rSnap">التقاط صورة بالكاميرا</button>
+ <button class="btn" id="rPhotoZoom">كاميرا مع زوم</button>
+ <button class="btn l" id="rSnap">فتح كاميرا الجهاز</button>
  <input type="file" hidden id="rCameraFile" accept="image/*" capture="environment">
  <button class="btn l" id="rExisting">اختيار صورة من الجهاز</button>
  <input type="file" hidden id="rGalleryFile" accept="image/*">
@@ -143,6 +144,16 @@ function chooseRoomPhoto(){
  <button class="u" id="rCancelPhoto">إلغاء</button></div></div>`;
  dialog.showModal();
  $('#rCancelPhoto').onclick=()=>dialog.close();
+ $('#rPhotoZoom').onclick=async e=>{
+ const btn=e.currentTarget;btn.disabled=true;
+ try{
+ const {photograph}=await import('./place-photo.js?v=7.2');
+ if(!btn.isConnected||!dialog.open||room!==D)return;
+ const file=await photograph();
+ if(file&&btn.isConnected&&dialog.open&&room===D)await loadPhoto({target:{files:[file]}})
+ }catch{if(btn.isConnected)dialog.querySelector('.bad').textContent='تعذّر فتح المعاينة. اختر كاميرا الجهاز.'}
+ finally{btn.disabled=false}
+ };
  $('#rSnap').onclick=()=>$('#rCameraFile').click();
  $('#rExisting').onclick=()=>$('#rGalleryFile').click();
  async function loadPhoto(e){
@@ -414,7 +425,8 @@ function refresh(){
  let info='';
  if(q){
  const [w,d,h]=dims(q),approx=p&&(!p.w&&!q.w||!q.d&&!p.d&&k!=='art'&&k!=='cushion');
- const text=cm(w)+' × '+cm(k==='art'||k==='cushion'?h:d)+' سم';
+ const fit=M.sofaSize(p);
+ const text=fit?'عرض '+cm(w)+' سم · عمق '+cm(d)+' وارتفاع '+cm(h)+' سم'+(fit.estimatedD||fit.estimatedH?' من الصور':''):cm(w)+' × '+cm(k==='art'||k==='cushion'?h:d)+' سم';
  const parentsList=parents(k);
  const placeMenu=k==='art'?`<select id="rEdge" aria-label="اختر جدار اللوحة">${M.floorPoly(D).map((_,i)=>`<option value="${i}" ${(q.edge||0)===i?'selected':''}>${names[i]||'جدار '+(i+1)}</option>`).join('')}</select>`:['cushion','accessory','scent'].includes(k)&&parentsList.length?`<select id="rParent" aria-label="ضعها على">${parentsList.map((v,i)=>`<option value="${esc(v.id)}" ${q.parent===v.id?'selected':''}>${i+1} · ${esc(desc(v))}</option>`).join('')}</select>`:'';
  const b=(a,t,title='')=>`<button data-action="${a}" ${title?'aria-label="'+title+'"':''}>${t}</button>`;
@@ -535,7 +547,7 @@ async function scanSpace(){
  btn.disabled=true;btn.setAttribute('aria-busy','true');
  let applied=false;
  try{
-  const mod=await import('./scan.js?v=7.1');
+  const mod=await import('./scan.js?v=7.2');
   if(!active||box!==target||D!==room)return;
   await mod.scanRoom({current:D,hasPieces:D.parts.length>0,onApply:data=>{
    if(applied||!active||box!==target||D!==room)return;
@@ -574,7 +586,7 @@ async function enterTour(focus=false,ar=false){
  button.disabled=true;button.textContent='جارٍ التحميل…';
  const current=box;
  try{
- const mod=await import('./tour.js?v=7.1');
+ const mod=await import('./tour.js?v=7.2');
  if(!active||current!==box)return;
  tour=mod.openTour({D,arrange:()=>arrange(D),src,getPhoto,localPhoto,imageKey,selected,focus,ar,done:()=>tour=null});
  }catch(e){console.error(e);toast('تعذّر فتح الجولة، أعد المحاولة')}
