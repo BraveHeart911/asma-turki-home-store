@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html data-theme="light" lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>مخطط بيتك</title>
+<meta name="claude:search" content="Arabic, right-to-left home planner prototype. A shopper uploads a floor plan or room photo, or enters measurements, then places real furniture and decor products at true size, checks fit, rearranges the room for guests, compares budget and delivery time, and exports a shopping list. Deep green canvas with a white room drawing. Also: room planner, floor plan furniture tool, majlis planner.">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="home">
+  <figure><img src="../site/h/s/695786585.webp" alt="كنبة ميونخ الجانبية "><figcaption>كنبة ميونخ الجانبية · صورة المتجر الأصلية</figcaption></figure>
+  <main>
+    <p class="eyebrow">استوديو بيت المقاس</p>
+    <h1>رتّب بيتك على ذوقك</h1>
+    <p>جرّب قطع المتجر في صورتك أو وزّعها على مخطط بالمقاس.</p>
+    <div id="saved"></div>
+    <div class="ways">
+      <label class="way" role="button"><input type="file" id="f-plan" accept="application/pdf,image/jpeg,image/png" hidden><b>ارفع مخطط بيتك</b><span>PDF أو صورة. حدّد طول جدار واحد، ثم زوايا غرفتك.</span></label>
+      <label class="way" role="button"><input type="file" id="f-photo" accept="image/*" hidden><b>صوّر مساحتك</b><span>جرّب قطعة على صورتك للمعاينة، حتى لو ما تعرف مقاسها.</span></label>
+      <button class="way" id="b-dims"><b>ابدأ بالمقاسات</b><span>اكتب الطول والعرض وجرّب خلال ثواني.</span></button>
+    </div>
+    <p class="fine"><button class="link" id="b-leave" data-a="leave">ارجع للمتجر</button><button class="link" id="b-tour">شغّل عرض سريع، 45 ثانية</button><button class="link" id="b-review">شاشة المراجعة</button></p>
+    <p class="fine">تجربة للمعاينة. تبقى صورك ومخططاتك على جهازك.</p>
+  </main>
+</div>
+<div id="cap" hidden></div>
+<div id="app" hidden>
+  <header>
+    <button id="h-home" aria-label="الرئيسية"><span class="wm">بيت المقاس</span></button>
+    <select id="h-room" aria-label="الغرفة"></select>
+    <div class="seg" id="h-mode" role="group" aria-label="ترتيب الغرفة"><button data-m="daily">يومي</button><button data-m="host">عندي عزيمة</button></div>
+    <span class="grow"></span><button class="pri" id="h-inside" data-a="inside" hidden>شوفها من الداخل</button>
+    <button id="h-undo" class="ic" aria-label="تراجع">تراجع</button><button id="h-redo" class="ic" aria-label="إعادة">إعادة</button>
+  </header>
+  <section id="stage"><svg id="cv" direction="ltr" aria-label="مخطط الغرفة"></svg><div id="hint" role="status"></div><div id="zoom"><button data-z="1" aria-label="تكبير">+</button><button data-z="-1" aria-label="تصغير">−</button><button data-z="0" aria-label="عرض الغرفة كاملة">الكل</button></div><div id="stagebar"></div></section>
+  <aside id="sheet"><button id="grab" aria-label="غيّر حجم اللوحة"><i></i></button><nav id="tabs"><button data-p="shop">القطع</button><button data-p="room">الغرفة</button><button data-p="host">العزيمة</button><button data-p="time">الميزانية</button><button data-p="list">القائمة</button></nav><div id="panel"></div></aside>
+</div>
+<div id="review" hidden></div>
+<input type="file" accept="image/*" id="trial-photo" hidden><dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="../site/lib/pdf.min.js"></script>
+<script src="geometry.js"></script>
+<script src="tests.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
