@@ -5,23 +5,47 @@ const name=p=>label[p.id]||'';
 const supports=p=>!!(p&&(BaytLens.masks[p.id]||(['tree','table','art','cushion'].includes(p.kind)&&BaytLens.source(p))));
 let film,timer,prior=-1,abort;
 const records=[[0,245987653,'مجلس ميونخ','التوزيع الأول'],[5,245987653,'كنبة ميونخ الرئيسية','تفاصيل الخشب'],[7.7,1667922761,'لوحات تروبيكال','تسع لوحات'],[10.8,695786585,'كنبة ميونخ الجانبية','تفاصيل التطريز'],[13,695786585,'مجلس ميونخ الفاتح','التوزيع الثاني']];
-const tiles=[['#plan','film-green.webp','ارفع مخطّط بيتك','حدّد جدارًا واحدًا ووزّع قطعك بالمقاس.'],['#sofa-862322921','film-full.webp','على كنبتك','جرّب المخدات على صورة تختارها من جوالك.'],['#gallery','film-ula.webp','ابدأ من الجدار','عدّل العرض وشاهد كيف تتغيّر اللوحات.']];
-const cats=[['seating','الكنب والكراسي','../site/h/s/790857771.webp'],['art','اللوحات','film-horse.webp'],['cushion','المخدات','../site/h/c/1966917248.webp'],['tree','الأشجار','../site/h/tree.webp'],['accessory','الإكسسوارات','../site/h/acc.webp'],['table','الطاولات','../site/h/table.webp']];
-function home({BY,esc,sar,im}){return `<section class="sFilm" aria-label="فيلم المجموعة">
+const stories=[
+ ['#set-amsterdam','../site/h/ams-chair.webp','أمستردام','نقشة واحدة تجمع الكرسي واللوحة والمخدة.'],
+ ['#p-1737456825','film-ula.webp','العلا','تفاصيل معمارية في لوحة تملأ الجدار.'],
+ ['#set-horse','film-horse.webp','الخيل','من ملامح الفرس في اللوحات إلى المنحوتات.']
+];
+const cats=[['seating','الكنب والكراسي','../site/h/s/790857771.webp'],['art','اللوحات','../site/h/ams-set.webp'],['cushion','المخدات','../site/h/c/1966917248.webp'],['tree','الأشجار','../site/h/tree.webp'],['accessory','الإكسسوارات','../site/h/acc.webp'],['table','الطاولات','../site/h/table.webp']];
+const palettes=[
+ ['زيتوني',['#4d5743','#b1b499','#dfd7c7'],[[1819393531],[1665800392,'مخدة جامايكا'],[427655566],[70823642,'مخدة ريو']]],
+ ['ترابي',['#873f2e','#c58a59','#eee0c7'],[[1187681407,'مزهرية تيرا الكبيرة'],[1684725491,'مخدة الطيور والزهور'],[62483199],[1536344193,'مخدة كامبريدج']]],
+ ['أزرق',['#253951','#85bdbd','#e3e6e1'],[[1356951125],[1571328325,'مخدة سي ١٧٥'],[1668723342,'مزهرية لومينا'],[1374485378,'مخدة الفرس الملكي']]]
+];
+function home({BY,esc,sar,im}){
+ const edit=([id,title])=>{
+ const p=BY[id],n=esc(title||name(p)||p.t);
+ return `<a href="#p-${id}"><div>${im(BaytLens.source(p)||p.img,'')}</div><b>${n}</b><span><bdi>${sar(p.price)}</bdi> ر.س</span></a>`
+ };
+ const tropical=BY['1667922761'];
+ return `<section class="sFilm" aria-label="فيلم المجموعة">
 <video id="cinema" muted loop playsinline autoplay preload="auto" poster="film-cover.jpg" aria-label="تنسيق ميونخ، تفاصيل القماش والخشب ولوحات تروبيكال"></video>
-<div class="filmCopy"><div class="kicker"><i></i> من مجموعة ميونخ</div><h1>مجلسٌ يشبهك</h1><p>ادخل المشهد وبدّل القطع على ذوقك.</p>
-<div class="heroBtns"><a class="enter" id="enterSet" href="#room-film">ادخل المجلس <span>←</span></a><a href="#plan">ارفع مخطّطك</a></div></div>
-<div class="filmBar"><div class="shot"><button id="toggleMovie" aria-label="إيقاف الفيديو مؤقتًا">Ⅱ</button><div><span id="shotNo" dir="ltr">01 / 05</span><a href="#p-245987653" id="inFrame">مجلس ميونخ</a></div></div>
+<div class="filmCopy"><div class="kicker"><i></i> من مجموعة ميونخ</div><h1>مجلسٌ يشبهك</h1><p>خشب داكن وقماش فاتح، وبينهما لون تختاره أنت.</p>
+<div class="heroBtns"><a class="enter" href="#set-munich">اكتشف مجموعة ميونخ <span aria-hidden="true">←</span></a></div></div>
+<div class="filmBar"><div class="shot"><button id="toggleMovie" aria-label="إيقاف الفيديو مؤقتًا">Ⅱ</button><div><span id="shotNo" dir="ltr">01 / 05</span><b id="inFrame">مجلس ميونخ</b></div></div>
 <div id="filmChapters" dir="ltr">${records.map(([s,p,n],i)=>`<button data-time="${s}" aria-label="لقطة ${i+1}، ${n}"><i></i></button>`).join('')}</div><a class="shopFrame" href="#p-245987653" id="shotShop">تسوّق اللقطة <span>＋</span></a></div>
 </section>
-<section class="szone"><div class="sh"><div><small>استوديو البيت</small><h2>وش ودّك تغيّر؟</h2></div><div style="display:flex;gap:12px;flex-wrap:wrap"><a href="#room-majlis">مجلس من كل الجهات ←</a><a href="#room-saved">آخر تنسيق لي ←</a></div></div>
-<div class="paths">${tiles.map(([link,url,title,body])=>`<a href="${link}"><img loading="lazy" src="${url}" alt=""><b>${title} <span>←</span></b><p>${body}</p></a>`).join('')}</div></section>
-<section class="szone shop"><div class="sh"><div><small>دليل القطع</small><h2>تسوّق على ذوقك</h2></div><a href="#menu">كل الأقسام ←</a></div><div class="depts">${cats.map(([id,n,img])=>`<a href="#c-${id}"><img loading="lazy" src="${img}" alt=""><b>${n}</b></a>`).join('')}</div></section>
-<section class="trop"><img src="film-tropical.webp" loading="lazy" alt="لوحات تروبيكال في صورة المتجر"><div><small>مجموعة اللوحات</small><h2>حديقة على جدارك</h2><p>تسع لوحات تشكّل منظرًا واحدًا. جرّبها بعرض ٢٢٩ سم على جدار غرفتك.</p><a class="btn" href="#room-1667922761">جرّبها في المجلس</a><a class="u" href="#p-1667922761">شاهد اللوحة · ${sar(BY['1667922761'].price)} ر.س</a></div></section>
-<section class="szone"><div class="sh"><div><small>تفاصيل من الفيلم</small><h2>اختر قطعة من المجلس</h2></div><a href="#room-film">نسّقها معًا ←</a></div><div class="sline">${['245987653','427655566','70823642','1819393531'].map(id=>{let p=BY[id];return `<a href="#p-${id}">${im(BaytLens.source(p),p.t)}<b>${esc(name(p)||p.t)}</b><span>${sar(p.price)} ر.س</span></a>`}).join('')}</div></section>`}
+<section class="szone shop"><div class="sh"><h2>تسوّق حسب القسم</h2><a href="#menu">كل الأقسام ←</a></div><div class="depts">${cats.map(([id,n,img])=>`<a href="#c-${id}"><img loading="lazy" src="${img}" alt=""><b>${n}</b></a>`).join('')}</div></section>
+<section class="szone"><div class="sh"><div><small>من المعرض</small><h2>حكايات من الدار</h2></div></div>
+<div class="paths">${stories.map(([link,url,title,body])=>`<a href="${link}"><img loading="lazy" src="${url}" alt=""><b>${title} <span aria-hidden="true">←</span></b><p>${body}</p></a>`).join('')}</div></section>
+<section class="trop"><img src="film-tropical.webp" loading="lazy" alt="لوحات تروبيكال فوق كنبة بألوان هادئة"><div><small>لوحات تروبيكال</small><h2>حديقة على جدارك</h2><p>تسع لوحات تكوّن مشهدًا واحدًا بعرض ٢٢٩ سم.</p><a class="btn" href="#p-1667922761">شاهد التفاصيل · <bdi>${sar(tropical.price)}</bdi> ر.س</a></div></section>
+<section class="szone curated"><div class="sh"><div><small>اختياراتنا</small><h2>قطع يجمعها لون</h2></div>
+<div id="palette" role="group" aria-label="اختر الألوان">${palettes.map(([name,swatches],i)=>`<button type="button" aria-pressed="${!i}" aria-controls="colorEdit${i}"><span aria-hidden="true">${swatches.map(c=>`<i style="background:${c}"></i>`).join('')}</span>${name}</button>`).join('')}</div></div>
+${palettes.map(([name,colors,items],i)=>`<div class="sline" id="colorEdit${i}" aria-label="${name}" ${i?'hidden':''}>${items.map(edit).join('')}</div>`).join('')}</section>`
+}
 function mount(){
  film=document.querySelector('#cinema');if(!film)return;const v=film,$=s=>document.querySelector(s),mobile=matchMedia('(max-width:700px)').matches;
  abort=new AbortController();prior=-1;v.muted=true;v.poster=mobile?'film-mobile.jpg':'film-cover.jpg';
+ const tones=[...document.querySelectorAll('#palette button')];
+ tones.forEach(b=>b.onclick=()=>tones.forEach(item=>{
+ const active=item===b;
+ item.setAttribute('aria-pressed',String(active));
+ document.getElementById(item.getAttribute('aria-controls')).hidden=!active
+ }));
  const motion=matchMedia('(prefers-reduced-motion:reduce)').matches;
  v.autoplay=!motion;v.src=mobile?'film-vertical.mp4':'film-hero.mp4';
  const chapters=[...document.querySelectorAll('#filmChapters button')],toggle=$('#toggleMovie');
@@ -29,8 +53,7 @@ function mount(){
  if(!v.isConnected)return;
  const t=v.currentTime,i=Math.max(0,records.filter(([s])=>t>=s).length-1),[start,id,n]=records[i];
  if(i!==prior){
- prior=i;$('#inFrame').textContent=n;$('#inFrame').href=$('#shotShop').href='#p-'+id;$('#shotNo').textContent='0'+(i+1)+' / 05';
- $('#enterSet').href=i===2?'#room-1667922761':i>=3?'#room-light':'#room-film';
+ prior=i;$('#inFrame').textContent=n;$('#shotShop').href='#p-'+id;$('#shotNo').textContent='0'+(i+1)+' / 05';
  $('.filmCopy .kicker').innerHTML='<i></i>'+(i===2?'من مجموعة تروبيكال':'من مجموعة ميونخ');
  }
  chapters.forEach((b,j)=>b.firstChild.style.transform='scaleX('+(j<i?1:j>i?0:(t-start)/((records[i+1]?.[0]||17)-start))+')');

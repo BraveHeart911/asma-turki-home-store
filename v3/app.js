@@ -598,7 +598,12 @@ const review = () => { const R = TESTS(), n = (f) => CAT.filter(f).length, FR = 
 
 /* ============ boot ============ */
 /* ============ living inside the store ============ */
-let host = null; const tell = m => host?.postMessage(m, location.origin);
+let host = null;
+const tell = m => {
+ if(!host)return;
+ if(window.frameElement?.id==='pf')window.frameElement.dispatchEvent(new CustomEvent('bayt:reply',{detail:m}));
+ else host.postMessage(m,location.origin);
+};
 const blankRoom = (w = 6000, name = 'غرفتي') => { const wide = clamp(w, 1500, 12000); if (!P?.rooms.length || P.example) { startDims(); const r = room(); r.name = name; reshape(r, wide, 4500, null); undo = []; } else { mark(); const x = Math.max(...P.rooms.map(r => G.bbox(r.poly).x1)) + 1200, r = newRoom(name, [[x, 0], [x + wide, 0], [x + wide, 4500], [x, 4500]]); P.rooms.push(r); P.cur = r.id; go('app'); } Object.assign(ui, { panel: 'shop', sel: null, ctx: null, tool: null, pts: [], t: null, routes: null, hostRes: null, view: 'plan' }); room().unmeasured=true; return room(); };
 /* places every line at true size, or keeps it in the priced waiting list and says why. Nothing is dropped. */
 const bring = (L, edge = null) => { const r = room(), wait = [], had = new Set(refs(r).map(x => x.iid)); const hold = (l, q, why, iid) => { r.loose.push({ id: uid(), anchor:anchorAt(l)?{daily:anchorAt(l)}:undefined, lensSide:l.side, lensParent:l.parent, at:artAnchor(r,l.at), iid, pid: l.pid, v: l.v || '', qty: q, why, from: l.k, later: l.later || undefined }); if (why) wait.push({ pid: l.pid, why }); };
@@ -688,7 +693,8 @@ const tryOne = (pid,v,q=1) => {
 
 
 let bootOk; const booted = new Promise(r => bootOk = r);
-addEventListener('message', async e => { if (e.origin !== location.origin || e.source !== parent || !e.data?.ath) return; const m = e.data; if (m.ath === 'hello') { host = parent; document.documentElement.dataset.theme = 'light'; document.body.classList.add('emb'); if (P && !$('#app').hidden) draw(); tell({ ath: 'ready' }); return; } await booted; if ($('#dlg').open) $('#dlg').close(); if(m.ath==='inside-return')return returnInside(m);leaveEx(); if (m.ath === 'try') tryOne(String(m.pid), String(m.v || ''),m.q||m.qty); if (m.ath === 'open') open(m); if (m.ath === 'host') { if (!P?.rooms.length) blankRoom(6000, 'مجلس'); else go('app'); ui.view = 'plan'; ui.panel = 'host'; live(); touched = false; draw(); } });
+// The same-origin document bridge also works when a WebView proxies postMessage.
+document.addEventListener('bayt:request', async e => { if(window.frameElement?.id!=='pf'||!e.detail?.ath)return; const m=e.detail; if (m.ath === 'hello') { host = parent; document.documentElement.dataset.theme = 'light'; document.body.classList.add('emb'); if (P && !$('#app').hidden) draw(); tell({ ath: 'ready' }); return; } await booted; if ($('#dlg').open) $('#dlg').close(); if(m.ath==='start-plan'){go('home');if(m.file?.size)return openPlan(m.file);return} if(m.ath==='inside-return')return returnInside(m);leaveEx(); if (m.ath === 'try') tryOne(String(m.pid), String(m.v || ''),m.q||m.qty); if (m.ath === 'open') open(m); if (m.ath === 'host') { if (!P?.rooms.length) blankRoom(6000, 'مجلس'); else go('app'); ui.view = 'plan'; ui.panel = 'host'; live(); touched = false; draw(); } });
 window.__planner = { open, tryOne, bring, refs, flush, get undo() { return undo; }, get media() { return media; }, get P() { return P; }, get ui() { return ui; }, G, demo, items, fit, lines, money, where, solveHost, applyHost, BY: () => BY, draw, get T() { return T; }, ready: false, get exp() { return ui.lastExport; } };
 /* Merchant photos travel in packs: [path, base64]. Each becomes a local blob URL; the original link stays in p.src. */
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==', B64 = {};

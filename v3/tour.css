@@ -14,3 +14,18 @@ html:has(#visit[open]){overflow:hidden}
 #visit .note{bottom:max(86px,calc(env(safe-area-inset-bottom) + 56px));left:50%;transform:translateX(-50%);width:max-content;max-width:88%;min-height:0;font-size:13px;text-align:center;pointer-events:none}
 #visit .pad button{font:24px system-ui;min-width:54px;min-height:54px}
 @media(max-width:660px){#visit .bar{gap:4px}#visit .bar>*{font-size:13px;padding:6px 10px}#visit .note{font-size:11px}#visit .pad button{min-width:48px;padding:6px 12px}}
+#visit #originals,#visit #launchAR{display:flex;gap:7px;position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);max-width:95%;justify-content:center}
+#visit #originals button{padding:2px;border:2px solid transparent;border-radius:11px;width:min(13vw,60px);height:54px;overflow:hidden}
+#visit #originals [aria-pressed=true]{border-color:#146153}
+#visit #originals img{width:100%;height:100%;object-fit:cover;border-radius:7px}
+#visit #ar,#visit #launchAR{background:#15433a;color:#fff}
+#visit #launchAR{align-items:center;text-decoration:none;border-radius:25px;padding:10px 22px;white-space:nowrap}
+#visit #launchAR img{width:28px;height:28px}
+#visit #launchAR:after{content:attr(data-label)}
+#visit .bar{gap:5px}
+#visit .bar>*{font-size:14px;padding:8px 12px}
+#visit .bar select{max-width:min(215px,40vw)}
+#visit .photo{padding:113px 3% 136px}
+@media(max-width:520px){#visit .bar>*{padding:5px 9px;font-size:12px}#visit .note{font-size:11px}#visit .bar{top:max(9px,env(safe-area-inset-top))}}
+#visit[data-mode="orbit"] #launchAR[hidden] + .note,#visit[data-mode="sit"] .note{bottom:max(16px,env(safe-area-inset-bottom))}
+#visit .note{cursor:default}
