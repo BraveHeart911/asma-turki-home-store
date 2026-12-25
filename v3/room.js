@@ -322,11 +322,24 @@ function adjust(o){
  let content=wall?dim('s','مركز اللوحة من بداية الجدار',o.s,0,cm(a.L))+dim('z','أسفل اللوحة من الأرض',o.z,0,cm(D.height)):dim('x','المركز من يسار المخطط',o.x+D.width/2,0,cm(D.width))+dim('y','المركز من أعلى المخطط',o.y,0,cm(D.length))+'<label>زاوية الدوران بالدرجات<input type="number" name="angle" min="-360" max="360" value="'+Math.round(o.a||0)+'" required></label>';
  formDialog('مكان القطعة',content,v=>{record();if(wall){o.s=+v.get('s')*10;o.z=+v.get('z')*10}else{o.x=+v.get('x')*10-D.width/2;o.y=+v.get('y')*10;o.a=M.wrap(+v.get('angle'))}constrain(o);if(o.id===view.seat)view.yaw=M.wrap(o.a+180);refresh()});
 }
+let tour;
+async function enterTour(focus=false){
+ const button=$('#enterTour');if(!button||button.disabled||tour)return;
+ button.disabled=true;button.textContent='جارٍ التحميل…';
+ const current=box;
+ try{
+ const mod=await import('./tour.js?v=5.4');
+ if(!active||current!==box)return;
+ tour=mod.openTour({D,arrange:()=>arrange(D),src,getPhoto,localPhoto,imageKey,selected,focus,done:()=>tour=null});
+ }catch(e){console.error(e);toast('تعذّر فتح الجولة، أعد المحاولة')}
+ finally{button.disabled=false;button.textContent='تجوّل واجلس'}
+}
 function tool(ev){
  let b=ev.target.closest('button');if(!b||b.closest('#furnish'))return;let d=b.dataset,q=cur();
  if(d.cam){changeView(d.cam,d.angle!=null?+d.angle:undefined);return}
  if(d.piece){select(item(d.piece));comp=false;refresh();if(product(cur()))picker.focus(kind(cur()),'add');return}
  switch(d.action){
+ case 'tour':enterTour();break;
  case 'new':return chooseDesign();
  case 'spin':case 'unspin':view.yaw=M.wrap(view.yaw+(d.action==='spin'?30:-30));break;
  case 'zoom':view.zoom=cl(view.zoom+.12,.62,2.1);break;
@@ -449,8 +462,11 @@ function mount(arg){
  resize=new ResizeObserver(request);resize.observe(cv);
  if(p&&!reuse&&!D.parts.some(a=>a.pid===p.id)){let old=D.parts.find(a=>kind(a)===p.kind&&!a.lock);select(old);if(!p.variants?.length)put(p.id,'',false);picker.focus(p.kind)}
  refresh();
+ if(p&&new URLSearchParams(location.search).has('tour')){
+ history.replaceState(null,'',location.pathname+location.hash);enterTour(true)
+ }
 }
-function unmount(){if(!active)return;active=false;resize?.disconnect();picker?.destroy();cancelAnimationFrame(frame);frame=0;save()}
+function unmount(){tour?.();if(!active)return;active=false;resize?.disconnect();picker?.destroy();cancelAnimationFrame(frame);frame=0;save()}
 const icon=(path)=>`<svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${path}"/></svg>`;
 const html=()=>`<section id="rStudio">
 <div class="r-header"><div><h1 id="rName">صمّم غرفتك</h1><button data-action="size" id="rSize"></button></div>
@@ -464,7 +480,7 @@ ${names.map((n,i)=>`<button data-cam="wall" data-angle="${i*90}">${n}</button>`)
 </div>
 <div class="r-frame">
 <canvas id="baytRoom" tabindex="0" aria-label="غرفتك. حرّك القطع أو اسحب الخلفية لتغيير زاوية النظر"></canvas>
-<div class="r-frame-head"><select aria-label="مكان الجلوس" id="rSeats" hidden></select><button data-action="wide" id="rExpand">تكبير العرض</button></div>
+<div class="r-frame-head"><button id="enterTour" data-action="tour">تجوّل واجلس</button><select aria-label="مكان الجلوس" id="rSeats" hidden></select><button data-action="wide" id="rExpand">تكبير العرض</button></div>
 <div class="r-orbit" dir="ltr"><button data-action="unspin" aria-label="تدوير المشهد لليسار">↶</button><button data-action="reset" id="rAngle" title="إعادة ضبط المشهد" aria-label="إعادة ضبط المشهد"></button><button data-action="spin" aria-label="تدوير المشهد لليمين">↷</button></div>
 <div class="r-magnify"><button aria-label="قرّب" data-action="zoom">＋</button><button aria-label="أبعد" data-action="out">−</button></div>
 <input type="range" min="3" max="97" dir="ltr" id="rSplit" aria-label="قارن التصميمين" hidden>

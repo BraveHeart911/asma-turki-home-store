@@ -11,8 +11,8 @@ function camera(D,V,W,H,objects){
  const top=V.mode==='top',seat=V.mode==='seat',bird=V.mode==='bird',seatObj=seat&&objects.find(o=>o.id===V.seat);
  const az=V.yaw*rad,s=Math.sin(az),c=Math.cos(az),w=D.width,l=D.length,h=D.height,z=cl(V.zoom||1,.58,2.3);
  const cx=W/2,cy=top?H*.50:bird?H*.54:H*.495,dim=w*Math.abs(c)+l*Math.abs(s),len=l*Math.abs(c)+w*Math.abs(s);
- const dist=bird?Math.hypot(w,l)*1.66:len*.65,eye=seat?1100:bird?dist*1.06:1520,tilt=bird?.77:seat?.085:Math.atan(310/dist),ct=Math.cos(tilt),st=Math.sin(tilt);
- const [xx,yy]=seatObj?place(seatObj,0,seatObj.d*.025):[0,l*.5];
+ const dist=bird?Math.hypot(w,l)*1.66:len*.65,eye=V.altitude|| (seat?1100:bird?dist*1.06:1520),tilt=V.tilt??(bird?.77:seat?.085:Math.atan(310/dist)),ct=Math.cos(tilt),st=Math.sin(tilt);
+ const [xx,yy]=V.location|| (seatObj?place(seatObj,0,seatObj.d*.025):[0,l*.5]);
  const ex=seat?xx:xx-s*dist,ey=seat?yy:yy+c*dist;
  const F=(bird?Math.min(W/Math.max(1,dim*1.15),H/(len*.72+h*.72+240))*Math.hypot(dist,eye)*.94:seat?Math.min(W*.66,H*1.36):Math.min(W/(dim+340),H/(h+130))*(dist+len*.5)*.9)*z;
  const unit=Math.min((W-60)/w,(H-58)/l)*z,limit=80;
