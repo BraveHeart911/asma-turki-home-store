@@ -28,7 +28,7 @@ const dims = p => { const c = P.dims[p.id] || {}; return { w: p.w || c.w, d: p.d
 /* ============ design options ============ */
 const vOf = (p, v) => v ? p.variants?.find(x => x.n === v) : null, ig = (p, v) => vOf(p, v)?.img || p.img, fr = (p, v) => p.variants?.length ? vOf(p, v)?.front : p.front, nm = (p, v) => (p.t || p.name) + (v ? ` (${v})` : ''), noV = x => BY[x.pid]?.variants?.length && !vOf(BY[x.pid], x.v);
 let vcb = null; const askV = (p, cb) => { vcb = cb; dlg(`<h2>اختر الرسمة</h2><p dir="auto">${esc(nm(p))}</p><div class="pages">${p.variants.map((v, i) => `<button data-a="v-ok" data-v="${p.id}" data-n="${i}" aria-label="${esc(v.n)}">${v.img ? `<img src="${v.img}" alt="">` : ''}${i + 1}</button>`).join('')}</div>${p.variants.some(v => v.img) ? '' : '<p class="fine">المتجر ما نشر صورة لكل رسمة.</p>'}<button class="sec" data-a="close">إلغاء</button>`); };
-const refs = r => [...r.items.filter(o => o.pid && !o.owned), ...r.art, ...r.kids, ...r.loose], filled = r => r.items.length || r.art.length || r.kids.length || r.loose.length;
+const refs = r => [...r.items.filter(o => o.pid && !o.owned), ...r.art, ...r.kids, ...r.loose], filled = r => r.items.length || r.art.length || r.kids.length || r.loose.length || r.studioExtras?.length;
 
 /* ============ device storage ============ */
 const db = new Promise(r => { try { const q = indexedDB.open('ath-v3-planner', 1); q.onupgradeneeded = () => q.result.createObjectStore('p'); q.onsuccess = () => r(q.result); q.onerror = () => r(null); } catch { r(null); } });
@@ -66,68 +66,145 @@ const why = b => ({ dims: 'المقاس ناقص', room: 'تطلع عن حدود
 
 /* ============ purchases ============ */
 const lines = (r = null) => { const L = []; for (const q of r ? [r] : P.rooms) { for (const o of q.items) if (o.pid && !o.owned) L.push({ ref: o, room: q, p: BY[o.pid], v: o.v || '', qty: 1, id: o.id }); for (const a of q.art) L.push({ ref: a, room: q, p: BY[a.pid], v: a.v || '', qty: 1, id: a.id }); for (const k of [...q.kids, ...q.loose]) L.push({ ref: k, room: q, p: BY[k.pid], v: k.v || '', qty: k.qty, id: k.id }); } return L.filter(l => l.p); };
-const money = L => { const now = L.filter(l => l.p.stock === 'in' && !l.ref.later), later = L.filter(l => l.p.stock === 'in' && l.ref.later), out = L.filter(l => l.p.stock !== 'in'), m = x => G.sum(x.map(l => ({ price: l.p.price, qty: l.qty }))); return { now, later, out, nowT: m(now), laterT: m(later), outT: m(out) }; };
+const purchasable = l => l.p.stock === 'in' && !l.ref.owned && !vOf(l.p,l.v)?.out;
+const money = L => { const now = L.filter(l => purchasable(l) && !l.ref.later), later = L.filter(l => purchasable(l) && l.ref.later), out = L.filter(l => !purchasable(l)), m = x => G.sum(x.map(l => ({ price: l.p.price, qty: l.qty }))); return { now, later, out, nowT: m(now), laterT: m(later), outT: m(out) }; };
 const leadT = p => p.lead ? (p.lead[0] ? `${p.lead[0]} إلى ${p.lead[1]} يوم عمل` : `خلال ${p.lead[1]} يوم عمل`) : 'مدة غير مذكورة';
 
 /* ============ adding and editing ============ */
 
-/* Same-origin room preview. Only the layout and product IDs leave this frame. */
+/* The editor shares placements with the storefront. Extras are visual references,
+   separate from the inventory, price, order, and seating/circulation calculations. */
+const childKind = p => ['cushion','accessory','scent'].includes(p?.kind);
+const canCarry = (p,o) => p?.kind==='cushion' ? ['sofa','chair'].includes(o.kind) : o.kind==='table';
+const alias = (o,key) => !!key && (o.id===key || o.iid===key);
+const parentOf = (r,p,key) => r.items.find(o=>alias(o,key) && canCarry(p,o));
+const artAnchor = (r,at) => {
+  if(!at || !Number.isFinite(at.s) || !Number.isFinite(at.y)) return null;
+  const edge=at.edge??0;
+  return Number.isInteger(edge) && edge>=0 && edge<r.poly.length ? {edge,s:Math.round(at.s),y:Math.round(at.y)} : null;
+};
+const retainExtras = a => Array.isArray(a) ? a.filter(e=>e && typeof e==='object' && !Array.isArray(e)).map(clone) : [];
+// Reconcile after the whole batch, so accessories may precede their parent.
+// A sofa without published depth stays in the waiting list with its anchor.
+const attachChildren = r => {
+  for(const k of [...r.loose,...r.kids]) {
+    const p=BY[k.pid]; if(!childKind(p)) continue;
+    const connected=r.kids.includes(k);
+    const target=k.parent||k.lensParent;
+    const item=parentOf(r,p,target)||parentOf(r,p,k.lensParent);
+    if(item) {
+      if(!connected) {r.loose.splice(r.loose.indexOf(k),1);r.kids.push(k)}
+      k.parent=item.id;k.lensParent=item.iid||item.id;delete k.why;
+    } else if(connected) {
+      r.kids.splice(r.kids.indexOf(k),1);
+      k.lensParent=target;delete k.parent;r.loose.push(k);
+    }
+  }
+};
+const insideLine = (o,mode) => {
+  const a=o.anchor?.[mode]||o.anchor?.daily;
+  return {...o,...dims(BY[o.pid]),kind:BY[o.pid].kind,
+    ...(a?{x:a.x,y:a.y,a:a.r||0}:{}),...(o.at||{})};
+};
+// Split grouped child lines into movable instances once. Retain the first ID
+// for photo links and the shared cart key ("from") for idempotent order sync.
+const individualChildren = r => {
+  let changed=false;
+  for(const list of [r.loose,r.kids]) {
+    for(let i=list.length-1;i>=0;i--){
+      const o=list[i], n=countQty(o.qty);
+      if(n<=1 || !childKind(BY[o.pid]))continue;
+      changed=true;o.qty=1;
+      delete o.lensSide;
+      const copies=Array.from({length:n-1},()=>{
+        const id=uid();
+        return {...clone(o),id,iid:(o.iid||o.id)+':child:'+id};
+      });
+      list.splice(i+1,0,...copies);
+    }
+  }
+  return changed;
+};
 const inside = (pid, id) => {
   const r = room(); if (!r || !host) return;
+  if(individualChildren(r))flush();
   const photo=ui.view==='photo' && r.photo?.put.find(o=>o.id===ui.sel);
   const focus=id ? refs(r).find(o=>o.id===id) : !pid && refs(r).find(o=>o.id===(photo?.line||ui.sel));
   const trial = !focus && !pid ? photo : null;
   const {name,poly,height,doors,windows,columns,art,kids,loose,unmeasured}=r;
   $('#dlg').close();
-  tell({ath:'inside', room:{id:r.id,finish:r.lensFinish,style:r.lensStyle,adopted:r.adopted||[],name,poly,height,doors,windows,columns,items:items().map(o=>({...o,a:o.r||0})),art,kids,loose:loose.map(o=>({...o,...dims(BY[o.pid]),kind:BY[o.pid].kind})),unmeasured:!!unmeasured},
+  tell({ath:'inside', room:{id:r.id,finish:r.lensFinish,style:r.lensStyle,adopted:r.adopted||[],name,poly,height,doors,windows,columns,zones:r.zones,mode:P.mode,studioExtras:clone(r.studioExtras||[]),items:items().map(o=>({...o,a:o.r||0})),art,kids,loose:loose.map(o=>insideLine(o,P.mode)),unmeasured:!!unmeasured},
         pid:pid||focus?.pid||trial?.pid||null,id:focus?.id||null,v:focus?.v||trial?.v||''});
 };
 const countQty = q => clamp(Math.floor(Number(q)||1),1,99);
 const returnInside = m => {
-  const r = room();
-  if (!r || m.roomId && r.id !== m.roomId || !Array.isArray(m.changes)) return;
-  if (!m.changes.length) return draw();
-  const batch = m.changes.slice(0,99);
-  let edits=0, waiting=false;
-  for (const c of batch) {
-    const old = c.id && refs(r).find(o=>o.id===c.id);
-    const p = BY[c.pid];
-    if ((c.id && !old) || old?.locked || old?.pinned || (!p && !c.remove) || (!old && c.remove)) continue;
-    if (old && !c.remove && BY[old.pid].kind!==p.kind) continue;
-    if (!c.remove && old && r.art.includes(old) && (!p.w||!p.h)) continue;
-    if (!edits++){mark(); if(m.style){r.lensStyle=m.style;r.lensFinish=m.finish}}
-    if (c.remove) {
-      for (const k of ['items','art','kids','loose']) r[k]=r[k].filter(o=>o.id!==old.id && o.parent!==old.id);
-      continue;
-    }
-    const v = String(c.v||''), D=dims(p), missing=NEED(p).some(k=>!D[k]);
-    want([p.id]);
-    if (!old) {
-      const line = {iid:c.iid||'view:'+uid(),at:c.at,pid:p.id,v,q:countQty(c.q||c.qty),parent:c.parent,side:c.side,x:c.x,y:c.y,a:c.a};
-      waiting = !!bring([line],c.at?0:null).length || waiting;
-      continue;
-    }
-    const inPlan = r.items.includes(old), onWall = r.art.includes(old);
-    if (missing && (r.loose.includes(old) || inPlan) && anchorAt(c)) old.anchor={daily:anchorAt(c)};
-    if (inPlan && missing) {
-      old.anchor ||= clone(old.pos); delete old.pos; delete old.w; delete old.d; delete old.h; delete old.seats;
-      r.items=r.items.filter(o=>o!==old); r.loose.push(old); old.qty=1;
-    }
-    Object.assign(old,{pid:p.id,v,name:nm(p),kind:p.kind});
-    if (inPlan && !missing) {
-      Object.assign(old,D,{round:p.shape==='round'});
-      const q=anchorAt(c); if(q && !G.check(r,{...old,...q},items()).length) setPos(old,q);
-    }
-    if (onWall && !missing) Object.assign(old,{w:D.w,h:D.h});
-    if (r.loose.includes(old) && !['cushion','accessory','scent'].includes(p.kind)) {
-      if (missing) { old.why='أكمل قياس القطعة الجديدة لتحديد مكانها'; waiting=true; }
-      else placeWaiting(old);
-    }
-    for (const f of r.photo?.put||[]) if(f.line===old.id){ f.pid=p.id; f.v=v; }
+  const r=room(); if(!r || m.roomId && r.id!==m.roomId || !Array.isArray(m.changes)) return;
+  let edits=0, waiting=false, blocked=false;
+  const edit=()=>{if(!edits++)mark()};
+  if(Array.isArray(m.studioExtras)) {
+    const extras=retainExtras(m.studioExtras);
+    if(JSON.stringify(extras)!==JSON.stringify(r.studioExtras||[])){edit();r.studioExtras=extras}
   }
-  if (!edits) return toast('القطعة مقفلة أو تغيّرت. راجع اختيارك');
-  ui.sel=ui.ctx=ui.arr=ui.hostRes=null; ui.panel='list'; live(); draw(); flush();
-  toast(waiting?'حفظناها بالقائمة. أكمل المقاس عشان نحدد مكانها':'تحدّث تصميمك. تقدر تتراجع عن التغيير');
+  if(m.style!==undefined && r.lensStyle!==m.style){edit();r.lensStyle=m.style}
+  if(m.finish!==undefined && r.lensFinish!==m.finish){edit();r.lensFinish=m.finish}
+  for(const c of m.changes) {
+    if(!c || typeof c!=='object')continue;
+    const old=refs(r).find(o=>c.id?o.id===c.id:!!c.iid && o.iid===c.iid);
+    if((c.id && !old) || old?.locked || old?.pinned) {blocked=true;continue}
+    if(c.remove) {
+      if(!old)continue;
+      edit();
+      for(const k of ['items','art','kids','loose'])r[k]=r[k].filter(o=>o!==old);
+      // Removed pieces cannot stay linked to the user's photo or another SKU.
+      for(const f of r.photo?.put||[])if(f.line===old.id)delete f.line;
+      continue;
+    }
+    const p=BY[c.pid||old?.pid]; if(!p || old && BY[old.pid].kind!==p.kind){blocked=true;continue}
+    const v=String(c.v??(old?.pid===p.id?old.v:'')??'');
+    if(p.variants?.length && v && !vOf(p,v)){blocked=true;continue}
+    edit();want([p.id]);
+    const D=dims(p),missing=NEED(p).some(k=>!D[k]);
+    if(!old) {
+      const line={...c,iid:c.iid||'view:'+uid(),pid:p.id,v,q:countQty(c.q||c.qty),studio:true};
+      waiting=!!bring([line],c.at?0:null).length || waiting;
+      continue;
+    }
+    const inPlan=r.items.includes(old),onWall=r.art.includes(old),at=artAnchor(r,c.at);
+    const q=anchorAt(c);
+    Object.assign(old,{pid:p.id,v,name:nm(p),kind:p.kind});
+    if(childKind(p)) {
+      if('parent' in c) { delete old.parent; old.lensParent=c.parent||null }
+      if(Number.isFinite(c.side))old.lensSide=c.side;
+      if(q) old.anchor={...old.anchor,[P.mode]:q,...(!old.anchor?.daily?{daily:q}:{})};
+      old.qty=countQty(c.q||c.qty||old.qty);
+    } else if(missing) {
+      if(inPlan||onWall) {
+        if(inPlan){old.anchor=clone(old.pos);delete old.pos;r.items.splice(r.items.indexOf(old),1)}
+        if(onWall){old.at=artAnchor(r,old);r.art.splice(r.art.indexOf(old),1)}
+        for(const key of ['w','d','h','seats','s','edge','y'])delete old[key];
+        r.loose.push(old);old.qty=1;
+      }
+      if(q) old.anchor={...old.anchor,[P.mode]:q,...(!old.anchor?.daily?{daily:q}:{})};
+      if(at)old.at=at;
+      old.qty=countQty(c.q||c.qty||old.qty);
+      old.why='أكمل قياس القطعة لتحديد مكانها'; waiting=true;
+    } else if(inPlan) {
+      Object.assign(old,D,{round:p.shape==='round'});
+      if(q)setPos(old,q);
+    } else if(onWall) {
+      Object.assign(old,{w:D.w,h:D.h},at||{});
+    } else if(r.loose.includes(old)) {
+      if(q)old.anchor={daily:q};
+      if(at)old.at=at;
+      if(!placeWaiting(old))waiting=true;
+    }
+    for(const f of r.photo?.put||[])if(f.line===old.id){f.pid=p.id;f.v=v}
+  }
+  if(!edits) {draw();return blocked?toast('القطعة مقفلة أو تغيّرت. راجع اختيارك'):undefined}
+  attachChildren(r);
+  ui.sel=ui.ctx=ui.arr=ui.hostRes=null;ui.panel='list';live();draw();flush();
+  const clash=items().some(o=>G.check(r,o,items()).length)||r.art.some(a=>G.artCheck(r,a,r.art).length);
+  toast(blocked?'حفظنا التغييرات المتاحة. القطع المثبّتة بقيت في مكانها':clash?'حفظنا أماكن القطع. راجع التعارضات في المخطّط':waiting?'حفظنا مكانها بالقائمة. أكمل المقاس لتظهر على المخطّط':'تحدّث تصميمك. تقدر تتراجع عن التغيير');
 };
 /* Preserve the line identity and any linked accessories when a waiting SKU gets measured. */
 const placeWaiting = k => {
@@ -136,10 +213,10 @@ const placeWaiting = k => {
   const n=k.qty||1, iid=k.iid||k.id;
   r.loose=r.loose.filter(o=>o!==k);
   const anchor=k.anchor?.[P.mode]||k.anchor?.daily;
-  const wait=bring([{iid,pid:k.pid,v:k.v,q:n,k:k.from,later:k.later,x:anchor?.x,y:anchor?.y,a:anchor?.r}]);
+  const wait=bring([{iid,pid:k.pid,v:k.v,q:n,k:k.from,later:k.later,x:anchor?.x,y:anchor?.y,a:anchor?.r,at:k.at,studio:!!(anchor||k.at)}]);
   const placed=refs(r).find(o=>o.iid===iid);
   if (placed) {
-    placed.id=k.id;
+    placed.id=k.id;placed.locked=k.locked;placed.pinned=k.pinned;attachChildren(r);
     if (placed.pos && k.anchor) {
       const q=k.anchor[P.mode]||k.anchor.daily;
       if (q && !G.check(r,{...placed,...q},items()).length) placed.pos=k.anchor;
@@ -217,9 +294,9 @@ const matches = (p,q) => {
 };
 
 const add = (p, f, v = '') => { if (p.variants?.length && !vOf(p, v)) return askV(p, x => add(p, f, x)); const r = room(), D = dims(p), cx = ui.ctx;
-  if (cx?.type === 'on' && ['accessory','scent','cushion'].includes(p.kind)) { act(() => { const k = r.kids.find(k => k.pid === p.id && (k.v || '') === v && k.parent === cx.item.id); k ? k.qty++ : r.kids.push({ id: uid(), pid: p.id, v, parent: cx.item.id, qty: 1 }); }); ui.panel = 'item'; draw(); return toast(`أضفنا ${nm(p)}`); }
+  if (cx?.type === 'on' && ['accessory','scent','cushion'].includes(p.kind)) { act(() => { r.kids.push({ id: uid(), pid: p.id, v, parent: cx.item.id, qty: 1 }); }); ui.panel = 'item'; draw(); return toast(`أضفنا ${nm(p)}`); }
   if (p.kind === 'art') { if (!(D.w && D.h)) return askDims(p); const e = cx?.type === 'wall' ? cx.edge : longest(r), at = f?.at || { edge: e, s: cx?.type === 'wall' ? cx.s : G.wall(r, e).L / 2, y: 1500 }, id = uid(); act(() => r.art.push({ id, pid: p.id, v, name: p.t || p.name, edge: at.edge, s: at.s, y: at.y, w: D.w, h: D.h })); ui.sel = id; ui.wall = at.edge; ui.view = 'wall'; ui.panel = 'item'; return draw(); }
-  if (p.kind === 'cushion' || p.kind === 'accessory' || p.kind === 'scent') { act(() => { const k = r.loose.find(k => k.pid === p.id && (k.v || '') === v); k ? k.qty++ : r.loose.push({ id: uid(), pid: p.id, v, qty: 1 }); }); return toast('أضفناها لقائمتك. اختر كنبة أو طاولة إذا ودّك تثبّتها عليها'); }
+  if (p.kind === 'cushion' || p.kind === 'accessory' || p.kind === 'scent') { act(() => { r.loose.push({ id: uid(), pid: p.id, v, qty: 1 }); }); return toast('أضفناها لقائمتك. اختر كنبة أو طاولة إذا ودّك تثبّتها عليها'); }
   if (!(D.w && D.d)) return askDims(p);
   const at = f?.at || spot({ ...D, id: '?' }), id = uid(); act(() => r.items.push({ id, pid: p.id, v, name: p.t || p.name, kind: p.kind, w: D.w, d: D.d, h: D.h, round: p.shape === 'round', seats: D.seats, by: D.by, owned: false, movable: true, pos: { [P.mode]: at, ...(P.mode === 'daily' ? {} : { daily: at }) }, only: P.mode === 'host' ? 1 : 0 })); ui.sel = id; ui.panel = 'item'; ui.view = 'plan'; draw(); };
 const longest = r => r.poly.map((_, i) => [G.wall(r, i).L, i]).sort((a, b) => b[0] - a[0])[0][1];
@@ -236,7 +313,41 @@ const ppm = () => P.plan?.mmPerPx || 10;
 const PTS = Q => Q.map(q => q.join(',')).join(' ');
 const px = n => n / T.k;
 const tx = (x, y, s, o = {}) => `<text x="${x}" y="${y}" font-size="${px(o.z || 13)}" fill="${o.f || '#1b2a2d'}" text-anchor="middle" dominant-baseline="middle" ${o.r ? `transform="rotate(${o.r} ${x} ${y})"` : ''} ${o.halo ? `paint-order="stroke" stroke="${o.halo}" stroke-width="${px(4)}"` : ''} direction="rtl">${esc(s)}</text>`;
+const extrasSvg = r => {
+  if(!r.studioExtras?.length)return '';
+  const b=G.bbox(r.poly), cx=(b.x0+b.x1)/2;
+  let s='';
+  for(const o of r.studioExtras) {
+    const w=o.w||BY[o.pid]?.w, d=o.d||BY[o.pid]?.d, x=cx+o.x, y=b.y0+o.y;
+    if(![w,d,x,y].every(Number.isFinite)||!(w>0&&d>0)||o.parent)continue;
+    const rug=o.kind==='rug'||o.pid==='rug',a=Number.isFinite(o.a)?o.a:0;
+    const label=rug?'زلّ':o.name||o.t||BY[o.pid]?.t||'معاينة';
+    const size=Math.min(w*T.k/(Math.max(String(label).length,5)*.62),11);
+    s+='<g pointer-events="none" transform="translate('+x+' '+y+') rotate('+a+')">'+
+       '<rect x="'+(-w/2)+'" y="'+(-d/2)+'" width="'+w+'" height="'+d+'" rx="20" class="nv" stroke="#937857" stroke-width="1.5" stroke-dasharray="6 4" fill="'+(rug?'#ecdabd':'#d5e0da')+'" fill-opacity=".58"/>'+
+       (size>=8?tx(0,Math.min(0,-d/2+px(15)),label+' · معاينة',{z:size,f:'#554934'}):'')+'</g>';
+  }
+  return s;
+};
+// Show an anchored marker, never a made-up footprint, when a depth is missing.
+const pendingSvg = r => {
+  let s='';
+  for(const o of r.loose) {
+    const p=BY[o.pid], q=o.anchor?.[P.mode]||o.anchor?.daily;
+    if(!q || !['sofa','chair','table','tree'].includes(p?.kind))continue;
+    const d=dims(p);if(d.w&&d.d)continue;
+    const a=q.r||0, k=px(34);
+    const title='أكمل مقاس '+nm(p,o.v);
+    s+='<g class="it" tabindex="0" role="button" aria-label="'+esc(title)+'" data-wait="'+esc(o.id)+'" transform="translate('+q.x+' '+q.y+')">'+
+      (d.w?'<line x1="'+(-d.w/2)+'" x2="'+(d.w/2)+'" transform="rotate('+a+')" stroke="#a87938" stroke-width="2" stroke-dasharray="5 3" class="nv"/>':'')+
+      '<rect x="'+(-k/2)+'" y="'+(-k/2)+'" width="'+k+'" height="'+k+'" rx="'+px(4)+'" fill="#fff" stroke="#a87938" class="nv"/>'+
+      '<image href="'+esc(ig(p,o.v))+'" x="'+(-k*.45)+'" y="'+(-k*.45)+'" width="'+(k*.9)+'" height="'+(k*.9)+'"/>'+
+      tx(0,px(27),'أكمل المقاس',{z:11,f:'#7d5a26',halo:'#fff'})+'</g>';
+  }
+  return s;
+};
 const roomSvg = (r, live) => { let s = `<polygon class="nv" points="${PTS(r.poly)}" fill="#fff" fill-opacity="${P.plan && media.plan ? .8 : 1}" stroke="#f1d9a8" stroke-width="${live ? 5 : 2}" stroke-linejoin="round" ${live ? '' : `data-room="${r.id}" opacity=".55"`}/>`; if (!live) { const b = G.bbox(r.poly); return s + tx((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, r.name); }
+  s+=extrasSvg(r);
   for (const [i, z] of r.zones.entries()) s += `<g data-zone="${i}"><rect x="${z.x - z.w / 2}" y="${z.y - z.d / 2}" width="${z.w}" height="${z.d}" fill="#ecd9cf" stroke="#a8553f" stroke-dasharray="6 5" class="nv"/>${tx(z.x, z.y, 'للعائلة فقط', { f: '#8a3c28' })}</g>`;
   for (const [i, c] of r.columns.entries()) s += `<g data-col="${i}"><rect x="${c.x - c.w / 2}" y="${c.y - c.d / 2}" width="${c.w}" height="${c.d}" fill="#46575a"/></g>`;
   r.poly.forEach((_, i) => { const w = G.wall(r, i), m = G.onWall(r, i, w.L / 2, -px(20)), on = ui.ctx?.type === 'wall' && ui.ctx.edge === i; let a = Math.atan2(w.u[1], w.u[0]) * 180 / Math.PI; if (a > 90 || a <= -90) a += 180; s += `<line x1="${w.a[0]}" y1="${w.a[1]}" x2="${w.b[0]}" y2="${w.b[1]}" stroke="${on ? '#e2a53a' : 'transparent'}" stroke-width="9" class="nv"/>${w.L > px(50) ? tx(m[0], m[1], `${cm(w.L)} سم`, { f: '#f4e9e2', r: a, halo: '#22383d' }) : ''}`; });
@@ -244,6 +355,7 @@ const roomSvg = (r, live) => { let s = `<polygon class="nv" points="${PTS(r.poly
   for (const [i, d] of r.doors.entries()) { const w = G.swing(r, d), a = G.onWall(r, d.edge, d.off), b = G.onWall(r, d.edge, d.off + d.w), m = G.onWall(r, d.edge, d.off + d.w / 2, 260); s += `<g data-door="${i}">${w ? `<polygon points="${PTS(w)}" fill="#ecd9cf" fill-opacity=".75" stroke="#7d5a26" class="nv"/>` : ''}<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${d.guest ? '#c98a1b' : '#22383d'}" stroke-width="10" class="nv"/>${d.guest ? tx(m[0], m[1], 'دخول الضيوف', { z: 12, f: '#7d5a26', halo: '#fff' }) : ''}</g>`; }
   for (const [i, d] of r.windows.entries()) { const a = G.onWall(r, d.edge, d.off), b = G.onWall(r, d.edge, d.off + d.w); s += `<g data-win="${i}"><line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#22383d" stroke-width="10" class="nv"/><line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#bfe0ea" stroke-width="5" class="nv"/></g>`; }
   for (const a of r.art) { const g = G.wall(r, a.edge), A = G.onWall(r, a.edge, a.s - a.w / 2, 25), B = G.onWall(r, a.edge, a.s + a.w / 2, 25), m = G.onWall(r, a.edge, a.s, px(24)), k = px(34); s += `<g class="it" data-art="${a.id}" tabindex="0" role="button" aria-label="${esc(a.name)} على الجدار"><line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="#c98a1b" stroke-width="7" class="nv"/><rect x="${m[0] - k / 2}" y="${m[1] - k / 2}" width="${k}" height="${k}" fill="#fff" stroke="${a.id === ui.sel ? '#c98a1b' : '#c9d0cf'}" class="nv"/><image href="${ig(BY[a.pid], a.v)}" x="${m[0] - k / 2}" y="${m[1] - k / 2}" width="${k}" height="${k}"/></g>`; }
+  s+=pendingSvg(r);
   if (r.coffee) s += `<g data-coffee="1"><circle cx="${r.coffee.x}" cy="${r.coffee.y}" r="${px(21)}" fill="#7d5a26"/>${tx(r.coffee.x, r.coffee.y, 'قهوة', { z: 11, f: '#fff' })}</g>`; return s; };
 /* A measured outline with the real photo as a small label. No drawn furniture, no invented top view. */
 const itemSvg = (o, bad) => { const sel = o.id === ui.sel, c = bad ? '#c2452d' : sel ? '#c98a1b' : '#22383d', k = Math.min(px(54), Math.max(px(24), Math.min(o.w, o.d) * .8)), p = o.pid && BY[o.pid], up = -(o.r || 0), kids = room().kids.filter(q => q.parent === o.id);
@@ -377,7 +489,7 @@ const endTrace = () => { const pts = ui.pts.map(p => p.map(Math.round)); if (pts
 /* ============ pointer, touch and keyboard ============ */
 const ptr = new Map(); let D = null, pinch = null; const at = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
 const findArt = id => room().art.find(a => a.id === id);
-cv.addEventListener('pointerdown', e => { if (ui.t !== null) return; ptr.set(e.pointerId, at(e)); try { cv.setPointerCapture(e.pointerId); } catch { } const s = at(e); if (ptr.size === 2) { D = null; const [a, b] = [...ptr.values()]; pinch = { d: G.dist(a, b), T: { ...T }, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; return; } const q = e.target.closest('[data-rot],[data-id],[data-art],[data-put],[data-ref],[data-coffee],[data-room]'), k = q?.dataset || {}; D = { s, mm: toMM(...s), T: { ...T }, k: {}, moved: false }; if (ui.tool && ui.tool !== 'ph-cal') return; if (k.rot) { D.k = { rot: 1 }; D.o = items().find(o => o.id === ui.sel); } else if (k.id) { D.k = k; D.o = items().find(o => o.id === k.id); } else if (k.art) { D.k = k; D.o = { ...findArt(k.art) }; } else if (k.put) { D.k = k; D.o = { ...room().photo.put.find(o => o.id === k.put) }; } else if (k.ref) { D.k = k; } else if (k.coffee) { D.k = k; D.o = { ...room().coffee }; } else D.k = k.room ? k : {}; });
+cv.addEventListener('pointerdown', e => { if (ui.t !== null) return; ptr.set(e.pointerId, at(e)); try { cv.setPointerCapture(e.pointerId); } catch { } const s = at(e); if (ptr.size === 2) { D = null; const [a, b] = [...ptr.values()]; pinch = { d: G.dist(a, b), T: { ...T }, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; return; } const q = e.target.closest('[data-rot],[data-id],[data-art],[data-put],[data-ref],[data-coffee],[data-room],[data-wait]'), k = q?.dataset || {}; D = { s, mm: toMM(...s), T: { ...T }, k: {}, moved: false }; if (ui.tool && ui.tool !== 'ph-cal') return; if (k.rot) { D.k = { rot: 1 }; D.o = items().find(o => o.id === ui.sel); } else if (k.id) { D.k = k; D.o = items().find(o => o.id === k.id); } else if (k.art) { D.k = k; D.o = { ...findArt(k.art) }; } else if (k.put) { D.k = k; D.o = { ...room().photo.put.find(o => o.id === k.put) }; } else if (k.ref) { D.k = k; } else if (k.coffee) { D.k = k; D.o = { ...room().coffee }; } else D.k = k.room || k.wait ? k : {}; });
 cv.addEventListener('pointermove', e => { if (!ptr.has(e.pointerId)) return; ptr.set(e.pointerId, at(e)); if (pinch && ptr.size === 2) { const [a, b] = [...ptr.values()], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], k = clamp(pinch.T.k * G.dist(a, b) / pinch.d, .004, 4); T = { k, x: m[0] - (pinch.m[0] - pinch.T.x) / pinch.T.k * k, y: m[1] - (pinch.m[1] - pinch.T.y) / pinch.T.k * k }; touched = true; $('#w')?.setAttribute('transform', `translate(${T.x} ${T.y}) scale(${T.k})`); return; } if (!D) return; const s = at(e), dx = s[0] - D.s[0], dy = s[1] - D.s[1]; if (!D.moved && Math.hypot(dx, dy) < 7) return; const r = room(), mx = dx / T.k, my = dy / T.k; if (!D.moved) { D.moved = true; if (D.o && !D.o.locked && !D.k.ref) { D.before = JSON.stringify(P); if (D.k.id) ui.sel = D.k.id; if (D.k.art) ui.sel = D.k.art; if (D.k.put) ui.sel = D.k.put; } }
   if (D.o?.locked) return; const node = id => cv.querySelector(`[data-id="${id}"]`);
   if (D.k.rot) { const c = [D.o.x * T.k + T.x, D.o.y * T.k + T.y]; let a = Math.atan2(s[1] - c[1], s[0] - c[0]) * 180 / Math.PI + 90; const n = Math.round(a / 45) * 45; a = Math.abs(a - n) < 6 ? n : Math.round(a / 5) * 5; setPos(raw(ui.sel), { r: a }); node(ui.sel)?.setAttribute('transform', `translate(${D.o.x} ${D.o.y}) rotate(${a})`); }
@@ -400,11 +512,12 @@ const tap = (p, k) => { const r = room(), t = ui.tool;
   if (t === 'column' || t === 'zone' || t === 'coffee') { if (!G.inPoly(p, r.poly)) return toast('المس داخل الغرفة'); act(() => { if (t === 'column') r.columns.push({ x: rp[0], y: rp[1], w: 400, d: 400 }); else if (t === 'zone') r.zones.push({ x: rp[0], y: rp[1], w: 1500, d: 1500 }); else r.coffee = { x: rp[0], y: rp[1] }; }); ui.tool = null; return draw(true); }
   if (t === 'ph-mark') { ui.markAt = p; return dlg(`<h2>وش هذا المكان؟</h2><div class="row">${['جدار', 'أرضية', 'قطعة باقية عندي'].map(n => `<button class="sec" data-a="mark" data-v="${n}">${n}</button>`).join('')}</div>`); }
   if (ui.view === 'photo') { ui.sel = k.put || null; ui.panel = k.put ? 'item' : 'shop'; return draw(true); }
+  if(k.wait)return A['measure-line'](k.wait);
   if (k.art) { ui.sel = k.art; ui.panel = 'item'; ui.ctx = null; return draw(true); } if (k.id) { ui.sel = k.id; ui.panel = 'item'; ui.ctx = null; return draw(true); } if (k.room) { P.cur = k.room; ui.sel = ui.ctx = null; touched = false; return draw(); }
   ui.sel = null; if (ui.view === 'wall') { const w = G.wall(r, ui.wall), s = clamp(p[0], 0, w.L); ui.ctx = { type: 'wall', edge: ui.wall, s, gap: G.wallGap(r, ui.wall, s, [], 300, false) }; ui.panel = 'shop'; ui.n = 18; return draw(true); }
   where(p); };
 const where = p => { const r = room(), n = near(r, p); if (!G.inPoly(p, r.poly) && n.d > px(30)) { ui.ctx = null; return draw(true); } if (n.d < Math.max(px(26), 200)) ui.ctx = { type: 'wall', edge: n.i, s: n.s, gap: G.wallGap(r, n.i, n.s, items()) }; else ui.ctx = { type: 'floor', p: p.map(Math.round), free: G.free(r, p, items()) }; ui.panel = 'shop'; ui.kind = ''; ui.n = 18; $('#panel').scrollTop = 0; draw(true); };
-addEventListener('keydown', e => { if ($('#app').hidden || !P) return; const ty = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName); if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !ty) { e.preventDefault(); return e.shiftKey ? step(redo, undo) : step(undo, redo); } if (ty) return; const f = document.activeElement?.closest?.('.it')?.dataset; if (f && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ui.sel = f.id || f.art || f.put; ui.panel = 'item'; draw(true); return cv.querySelector(`[data-id="${ui.sel}"],[data-art="${ui.sel}"]`)?.focus(); } const o = ui.sel && room()?.items.find(x => x.id === ui.sel), a = ui.sel && room()?.art.find(x => x.id === ui.sel), m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (e.key === 'Escape') { ui.tool = null; ui.pts = []; ui.sel = null; return draw(true); } if (!o && !a) return; const s = e.shiftKey ? 100 : 10; if (m) { e.preventDefault(); act(() => { if (o && !o.locked) { const q = pos(o, P.mode); setPos(o, { x: q.x + m[0] * s, y: q.y + m[1] * s }); } else if (a) { a.s += m[0] * s; a.y -= m[1] * s; } }); } else if (e.key.toLowerCase() === 'r' && o && !o.locked) act(() => setPos(o, { r: ((pos(o, P.mode).r || 0) + 15) % 360 })); else if (e.key === 'Delete') return del(ui.sel); cv.querySelector(`[data-id="${ui.sel}"],[data-art="${ui.sel}"]`)?.focus(); });
+addEventListener('keydown', e => { if ($('#app').hidden || !P) return; const ty = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName); if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !ty) { e.preventDefault(); return e.shiftKey ? step(redo, undo) : step(undo, redo); } if (ty) return; const f = document.activeElement?.closest?.('.it')?.dataset; if (f && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if(f.wait)return A['measure-line'](f.wait); ui.sel = f.id || f.art || f.put; ui.panel = 'item'; draw(true); return cv.querySelector(`[data-id="${ui.sel}"],[data-art="${ui.sel}"]`)?.focus(); } const o = ui.sel && room()?.items.find(x => x.id === ui.sel), a = ui.sel && room()?.art.find(x => x.id === ui.sel), m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (e.key === 'Escape') { ui.tool = null; ui.pts = []; ui.sel = null; return draw(true); } if (!o && !a) return; const s = e.shiftKey ? 100 : 10; if (m) { e.preventDefault(); act(() => { if (o && !o.locked) { const q = pos(o, P.mode); setPos(o, { x: q.x + m[0] * s, y: q.y + m[1] * s }); } else if (a) { a.s += m[0] * s; a.y -= m[1] * s; } }); } else if (e.key.toLowerCase() === 'r' && o && !o.locked) act(() => setPos(o, { r: ((pos(o, P.mode).r || 0) + 15) % 360 })); else if (e.key === 'Delete') return del(ui.sel); cv.querySelector(`[data-id="${ui.sel}"],[data-art="${ui.sel}"]`)?.focus(); });
 
 /* ============ actions ============ */
 const go = v => { for (const k of ['home', 'app', 'review']) $('#' + k).hidden = k !== v; if (v === 'app') { touched = false; const b = $('#stage').getBoundingClientRect(); size = [b.width || 1, b.height || 1]; draw(); } if (v === 'home') saved(); if (v === 'review') review(); scrollTo(0, 0); };
@@ -440,7 +553,7 @@ const A = {
   swap: (v, n) => dlg((() => { const l = lines().find(x => x.id === v), b = BY[n]; return `<h2>نبدّل ${esc(nm(l.p))} بـ ${esc(b.name)}؟</h2><p>يبقى مكانها وعددها مثل ما هو. المجموع يتغير ${b.price >= l.p.price ? '+' : '−'}${G.sar(Math.abs(b.price - l.p.price) * l.qty)} ر.س.</p><div class="row"><button class="pri" data-a="swap2" data-v="${v}" data-n="${n}">بدّلها</button><button class="sec" data-a="close">إلغاء</button></div>`; })()), 'swap2': (v, n) => { $('#dlg').close(); act(() => { const l = lines().find(x => x.id === v); l.ref.pid = n; l.ref.v = ''; if (l.ref.name) l.ref.name = BY[n].name; }); }, later: v => act(() => { const l = lines().find(x => x.id === v); l.ref.later = !l.ref.later; }),
   save, 'ex-x': () => { leaveEx(); if (!P) startDims(); Object.assign(ui, { view: 'plan', panel: 'room', sel: null, ctx: null, tool: null, pts: [], t: null, hostRes: null, routes: null, arr: null }); go('app'); }, 'ex-go': () => { demo(); ui.panel = 'host'; draw(); },
   /* only this design's lines travel, each with its own id; the store decides what changed */
-  'to-cart': v => { if (P.example) return toast('هذا مثال. ابدأ غرفتك وأضف قطعك'); const Q = v === 'all' ? P.rooms : [room()]; if (Q.some(r => refs(r).some(noV))) return toast('اختر الرسمة الناقصة أول'); flush(); tell({ ath: 'sync', designs: Q.map(r => ({ id: r.id, name: r.name, rev: P.rev || 0, adopted: r.adopted || [], lines: lines(r).map(l => ({ iid: l.ref.iid || l.id, pid: l.p.id, v: l.v, qty: l.qty, state: l.ref.later ? 'later' : 'buy', from: l.ref.from })) })) }); },
+  'to-cart': v => { if (P.example) return toast('هذا مثال. ابدأ غرفتك وأضف قطعك'); const Q = v === 'all' ? P.rooms : [room()]; if (Q.some(r => refs(r).some(noV))) return toast('اختر الرسمة الناقصة أول'); flush(); tell({ ath: 'sync', designs: Q.map(r => ({ id: r.id, name: r.name, rev: P.rev || 0, adopted: r.adopted || [], lines: lines(r).filter(purchasable).map(l => ({ iid: l.ref.iid || l.id, pid: l.p.id, v: l.v, qty: l.qty, state: l.ref.later ? 'later' : 'buy', from: l.ref.from })) })) }); },
   retry: v => { const r=P.rooms.find(rr=>rr.loose.some(k=>k.id===v));if(!r)return; if(r!==room())show(r);const k=r.loose.find(x=>x.id===v); if (!k) return; mark(); const ok=placeWaiting(k); ui.panel='list';draw(); toast(ok?'حطيناها في الغرفة':'ما لقينا مكان مناسب'); }, 'v-fix': v => { const l = lines().find(x => x.id === v); askV(l.p, x => act(() => { lines().find(q => q.id === v).ref.v = x; })); },
   'in-this': () => land(false), 'in-new': () => land(true), 'in-x': () => { pend = null; $('#dlg').close(); tell({ ath: 'cancel' }); }, 'start': () => go('home'), leave: () => tell({ ath: 'exit' }), export: exportSheet, copy: async () => { try { await navigator.clipboard.writeText(sheetText()); toast('انسخت القائمة'); } catch { dlg(`<h2>انسخها من هنا</h2><textarea rows="10" style="width:100%">${esc(sheetText())}</textarea><button class="sec" data-a="close">إغلاق</button>`); } },
   open: async v => { const d = await idb('readonly', s => s.get(v)); if (!d?.P) return toast('ما لقينا التصميم'); if (P?.id !== d.P.id) begin(d.P, d.media); else { P = d.P; media = d.media; redo = []; } undo = d.undo || []; Object.assign(ui, { view: 'plan', panel: P.rooms.length ? 'shop' : 'room', sel: null, ctx: null, tool: null, pts: [], t: null, hostRes: null, arr: null }); ui.incl=false; ui.q=ui.kind=''; const r=room();if(r?.photo && (!d.last || d.last.view==='photo')) {ui.view='photo';ui.sel=r.photo.put.find(x=>x.id===d.last?.sel)?.id;ui.panel=ui.sel?'item':'shop';}else if(d.last?.view==='wall' && r?.poly[d.last.wall]){ui.view='wall';ui.wall=d.last.wall;}else if(!r&&P.plan)ui.tool=P.plan.mmPerPx?'p-trace':'p-cal';live();go('app'); }, rm: async v => { await idb('readwrite', s => s.delete(v)); saved(); toast('انحذف من جهازك'); }, home: () => go('home'), wipe: async () => { await idb('readwrite', s => s.clear()); P = null; saved(); toast('مسحنا كل شي محفوظ على هذا الجهاز'); }
@@ -488,25 +601,62 @@ const review = () => { const R = TESTS(), n = (f) => CAT.filter(f).length, FR = 
 let host = null; const tell = m => host?.postMessage(m, location.origin);
 const blankRoom = (w = 6000, name = 'غرفتي') => { const wide = clamp(w, 1500, 12000); if (!P?.rooms.length || P.example) { startDims(); const r = room(); r.name = name; reshape(r, wide, 4500, null); undo = []; } else { mark(); const x = Math.max(...P.rooms.map(r => G.bbox(r.poly).x1)) + 1200, r = newRoom(name, [[x, 0], [x + wide, 0], [x + wide, 4500], [x, 4500]]); P.rooms.push(r); P.cur = r.id; go('app'); } Object.assign(ui, { panel: 'shop', sel: null, ctx: null, tool: null, pts: [], t: null, routes: null, hostRes: null, view: 'plan' }); room().unmeasured=true; return room(); };
 /* places every line at true size, or keeps it in the priced waiting list and says why. Nothing is dropped. */
-const bring = (L, edge = null) => { const r = room(), wait = [], had = new Set(refs(r).map(x => x.iid)); const hold = (l, q, why, iid) => { r.loose.push({ id: uid(), anchor:anchorAt(l)?{daily:anchorAt(l)}:undefined, lensSide:l.side, lensParent:l.parent, iid, pid: l.pid, v: l.v || '', qty: q, why, from: l.k, later: l.later || undefined }); if (why) wait.push({ pid: l.pid, why }); };
-  for (const l of L) { const p = BY[l.pid]; if (!p) continue; const D = dims(p); if (['cushion', 'accessory', 'scent'].includes(p.kind)) { if (had.has(l.iid)) continue; const sofa = p.kind === 'cushion' && (r.items.find(o=>o.kind==='sofa' && (o.id===(l.parent||ui.sel)||l.parent&&l.parent===o.iid)) || (r.items.filter(o=>o.kind==='sofa').length===1 && r.items.find(o=>o.kind==='sofa'))); if (sofa) r.kids.push({ id: uid(), iid: l.iid, pid: p.id, v: l.v || '', parent: sofa.id, lensSide:l.side, qty: l.q, from: l.k, later: l.later || undefined }); else hold(l, l.q, '', l.iid); continue; }
-    const miss = NEED(p).filter(k => !D[k]); if (miss.length) { if (!had.has(l.iid)) hold(l, l.q, `المتجر ما نشر ${miss.map(k => ({ w: 'العرض', d: 'العمق', h: 'الارتفاع' })[k]).join(' و')}`, l.iid); continue; } let left = 0, why0 = '';
-    for (let i = 0; i < l.q; i++) { const iid = l.iid + (i ? ':' + i : ''); if (had.has(iid)) continue; const o = { id: uid(), iid, pid: p.id, v: l.v || '', name: p.t || p.name, from: l.k, later: l.later || undefined };
-      if (p.kind === 'art') { const E = edge !== null ? [edge, ...r.poly.keys()] : [...r.poly.keys()]; let at = null; if (l.at && !i && edge !== null) { const a = { id: '?', edge, s: l.at.s, y: l.at.y, w: D.w, h: D.h }; if (!G.artCheck(r, a, r.art).length) at = a; } for (const e of at ? [] : E) { const W0 = G.wall(r, e).L; for (const k of [.5, .25, .75, .12, .88]) { const s = clamp(W0 * k, D.w / 2 + 50, W0 - D.w / 2 - 50); if (W0 < D.w + 100) continue; for (const y of [1500, D.h / 2 + 150, r.height - D.h / 2 - 100]) { const a = { id: '?', edge: e, s, y, w: D.w, h: D.h }; if (!G.artCheck(r, a, r.art).length) { at = a; break; } } if (at) break; } if (at) break; } if (!at) { left++; why0 = 'ما فيه جدار فاضي يكفيها'; continue; } r.art.push({ ...o, edge: at.edge, s: Math.round(at.s), y: Math.round(at.y), w: D.w, h: D.h }); continue; }
-      const T0 = { id: '?', w: D.w, d: D.d, h: D.h }, I = items(), ok = q => !G.check(r, { ...T0, ...q }, I).length; let at=!i&&anchorAt(l)&&ok(anchorAt(l))?anchorAt(l):null; if (!at && edge !== null && l.at) { const w = G.wall(r, edge), a = Math.round(Math.atan2(w.n[1], w.n[0]) * 180 / Math.PI - 90), s = clamp(l.at.s, D.w / 2 + 20, w.L - D.w / 2 - 20), q = G.onWall(r, edge, s, D.d / 2 + 20), t = { x: Math.round(q[0]), y: Math.round(q[1]), r: a }; if (ok(t)) at = t; } at ||= G.spots(r, T0).find(ok); if (!at) { left++; why0 = `مقاسها ${cm(D.w)}×${cm(D.d)} سم وما لقينا لها مكانًا فاضيًا`; continue; }
+const bring = (L, edge = null) => { const r = room(), wait = [], had = new Set(refs(r).map(x => x.iid)); const hold = (l, q, why, iid) => { r.loose.push({ id: uid(), anchor:anchorAt(l)?{daily:anchorAt(l)}:undefined, lensSide:l.side, lensParent:l.parent, at:artAnchor(r,l.at), iid, pid: l.pid, v: l.v || '', qty: q, why, from: l.k, later: l.later || undefined }); if (why) wait.push({ pid: l.pid, why }); };
+  for(const l of L) {
+    const p=BY[l.pid];if(!p)continue;
+    if(!l.iid)l.iid='line:'+uid();
+    const D=dims(p);
+    if(childKind(p)){
+      if(had.has(l.iid))continue;
+      const eligible=r.items.filter(o=>canCarry(p,o));
+      const parent=parentOf(r,p,l.parent||ui.sel)||(!l.parent&&p.kind==='cushion'&&eligible.length===1?eligible[0]:null);
+      if(parent)r.kids.push({id:uid(),iid:l.iid,pid:p.id,v:l.v||'',parent:parent.id,lensParent:parent.iid||parent.id,lensSide:l.side,qty:l.q,from:l.k,later:l.later||undefined});
+      else hold(l,l.q,'',l.iid);
+      had.add(l.iid);continue;
+    }
+    const miss = NEED(p).filter(k => !D[k]); if (miss.length) { if (!had.has(l.iid)) { had.add(l.iid); hold(l, l.q, `المتجر ما نشر ${miss.map(k => ({ w: 'العرض', d: 'العمق', h: 'الارتفاع' })[k]).join(' و')}`, l.iid); } continue; } let left = 0, why0 = '';
+    for (let i = 0; i < l.q; i++) { const iid = l.iid + (i ? ':' + i : ''); if (had.has(iid)) continue; had.add(iid); const o = { id: uid(), iid, pid: p.id, v: l.v || '', name: nm(p), from: l.k, later: l.later || undefined };
+      if (p.kind === 'art') { const E = edge !== null ? [edge, ...r.poly.keys()] : [...r.poly.keys()]; let at = null; const requested=artAnchor(r,l.at); if (requested && !i) { const a = { id: '?', ...requested, w:D.w,h:D.h }; if(l.studio || !G.artCheck(r,a,r.art).length) at=a; } for (const e of at ? [] : E) { const W0 = G.wall(r, e).L; for (const k of [.5, .25, .75, .12, .88]) { const s = clamp(W0 * k, D.w / 2 + 50, W0 - D.w / 2 - 50); if (W0 < D.w + 100) continue; for (const y of [1500, D.h / 2 + 150, r.height - D.h / 2 - 100]) { const a = { id: '?', edge: e, s, y, w: D.w, h: D.h }; if (!G.artCheck(r, a, r.art).length) { at = a; break; } } if (at) break; } if (at) break; } if (!at) { left++; why0 = 'ما فيه جدار فاضي يكفيها'; continue; } r.art.push({ ...o, edge: at.edge, s: Math.round(at.s), y: Math.round(at.y), w: D.w, h: D.h }); continue; }
+      const T0 = { id: '?', w: D.w, d: D.d, h: D.h }, I = items(), ok = q => !G.check(r, { ...T0, ...q }, I).length; let at=!i&&anchorAt(l)&&(l.studio || ok(anchorAt(l)))?anchorAt(l):null; if (!at && edge !== null && l.at) { const w = G.wall(r, edge), a = Math.round(Math.atan2(w.n[1], w.n[0]) * 180 / Math.PI - 90), s = clamp(l.at.s, D.w / 2 + 20, w.L - D.w / 2 - 20), q = G.onWall(r, edge, s, D.d / 2 + 20), t = { x: Math.round(q[0]), y: Math.round(q[1]), r: a }; if (ok(t)) at = t; } at ||= G.spots(r, T0).find(ok); if (!at) { left++; why0 = `مقاسها ${cm(D.w)}×${cm(D.d)} سم وما لقينا لها مكانًا فاضيًا`; continue; }
       r.items.push({ ...o, kind: p.kind, w: D.w, d: D.d, h: D.h, round: p.shape === 'round', seats: D.seats, by: D.by, owned: false, movable: true, pos: { [P.mode]: at, ...(P.mode === 'daily' ? {} : { daily: at }) }, only: P.mode === 'host' ? 1 : 0 }); }
-    if (left) hold(l, left, why0, l.iid + ':w'); } return wait; };
+    if (left) hold(l, left, why0, l.iid + ':w'); } individualChildren(r); attachChildren(r); return wait; };
 const leaveEx = () => { if (!P?.example) return; if (stash) ({ P, media, undo, redo } = stash); else P = null; stash = null; };
 let pend = null; const show = r => { P.cur = r.id; go('app'); Object.assign(ui, { sel: null, ctx: null, tool: null, t: null, panel: 'list', view: 'plan' }); if (r.wall0 !== undefined && r.art.some(a => a.edge === r.wall0)) { ui.view = 'wall'; ui.wall = r.wall0; } live(); touched = false; draw(); };
-const land = fresh1 => { const m = pend; pend = null; if ($('#dlg').open) $('#dlg').close(); if (!m) return; const nw = fresh1 || !P?.rooms.length || P.example; if (nw) { blankRoom(m.w, m.w ? m.name : 'غرفتي'); if(m.w && m.h) {reshape(room(),clamp(m.w,1000,30000),clamp(m.h,1000,30000),null);room().unmeasured=!m.measured;} else if (m.w) room().wall0 = 0; } else { go('app'); mark(); } const r = room(); if(nw&&m.lensKey&&/^room-design-[a-z0-9-]+$/.test(m.lensKey)&&!P.rooms.some(t=>t.id===m.lensKey)){r.id=m.lensKey;P.cur=r.id} if (nw && m.w) r.height = Math.max(m.ceil||2800, ...m.lines.filter(l => l.at?.y).map(l => l.at.y + (BY[l.pid]?.h || 0) / 2 + 150)); if(m.lensKey){
+// A changed version of the same studio design gets an explicit update option.
+// Only lines imported from that design are reconciled. Plan-only objects, the
+// measured outline, windows and doors are never reset when editing in place.
+const sameStudio = (m,r) => !!(r && m.lensKey && (r.id===m.lensKey || r.studioKey===m.lensKey));
+const syncStudio = (m,r) => {
+  const box=G.bbox(r.poly), previous=new Set(r.studioLines||[]);
+  const ids=m.lines.map(l=>l.iid).filter(Boolean), present=new Set(ids);
+  const changes=m.lines.map(l=>({...l,
+    x:Number.isFinite(l.x)?l.x+box.x0:undefined,
+    y:Number.isFinite(l.y)?l.y+box.y0:undefined
+  }));
+  for(const o of refs(r))if(o.iid && previous.has(o.iid) && !present.has(o.iid))
+    changes.push({id:o.id,remove:true});
+  show(r);returnInside({...m,roomId:r.id,changes});
+  r.studioLines=ids;
+  if(m.key)(r.keys ||= []).push(m.key);
+  flush();
+};
+const land = fresh1 => { const m = pend; pend = null; if ($('#dlg').open) $('#dlg').close(); if (!m) return; const nw = fresh1 || !P?.rooms.length || P.example; if(!nw && sameStudio(m,room()))return syncStudio(m,room()); if (nw) { blankRoom(m.w, m.w ? m.name : 'غرفتي'); if(m.w && m.h) {reshape(room(),clamp(m.w,1000,30000),clamp(m.h,1000,30000),null);room().unmeasured=!m.measured;} else if (m.w) room().wall0 = 0; } else { go('app'); mark(); } const r = room(); if(nw&&m.lensKey&&/^room-design-[a-z0-9-]+$/.test(m.lensKey)&&!P.rooms.some(t=>t.id===m.lensKey)){r.id=m.lensKey;P.cur=r.id} if(nw && m.w) r.height = m.lensKey && Number.isFinite(m.ceil) ? clamp(m.ceil,1000,12000) : Math.max(m.ceil||2800, ...m.lines.filter(l => l.at?.y).map(l => l.at.y + (BY[l.pid]?.h || 0) / 2 + 150)); if(m.lensKey){
  const {x0,y0}=G.bbox(r.poly);
- m.lines=m.lines.map(l=>({...l,x:Number.isFinite(l.x)?l.x+x0:undefined,y:Number.isFinite(l.y)?l.y+y0:undefined}));
- r.lensFinish=m.finish;r.lensStyle=m.style
+ m.lines=m.lines.map(l=>({...l,studio:true,x:Number.isFinite(l.x)?l.x+x0:undefined,y:Number.isFinite(l.y)?l.y+y0:undefined}));
+ r.lensFinish=m.finish;r.lensStyle=m.style;
+ if(nw){r.studioKey=m.lensKey;r.studioLines=m.lines.map(l=>l.iid).filter(Boolean)}
+ if(Array.isArray(m.studioExtras)){
+   const added=retainExtras(m.studioExtras);
+   if(nw)r.studioExtras=added;
+   else r.studioExtras=[...(r.studioExtras||[]).filter(old=>!added.some(o=>o.id && o.id===old.id)),...added];
+ }
 }
-const wait = bring(m.lines, nw && m.w ? 0 : null); if (m.key !== 'cart') (r.keys ||= []).push(m.key); const K = m.lines.filter(l => l.k && l.src !== r.id).map(l => l.k); if (K.length) { r.adopted = [...new Set([...(r.adopted || []), ...K])]; tell({ ath: 'adopt', keys: K }); } show(r); flush(); toast(wait.length ? `${wait.length === 1 ? 'قطعة' : wait.length + ' قطع'} في قائمة الانتظار مع السبب` : 'كل القطع في غرفتك'); };
-const open = m => { m.lines = (m.lines || []).filter(l => BY[l.pid] && l.q > 0).map(l => ({ ...l, pid: String(l.pid), q: Math.min(99, l.q | 0) })); want(m.lines.map(l => l.pid)); if (P && !P.example) { const k = m.key !== 'cart' && P.rooms.find(r => r.keys?.includes(m.key)); if (k) { show(k); return toast('هذا تصميمك نفسه، ما كررنا شي'); }
+const wait = bring(m.lines, nw && m.w ? 0 : null); if (m.key !== 'cart') (r.keys ||= []).push(m.key); const K = m.lines.filter(l => l.k && l.src !== r.id).map(l => l.k); if (K.length) { r.adopted = [...new Set([...(r.adopted || []), ...K])]; tell({ ath: 'adopt', keys: K }); } show(r); flush(); toast(items().some(o=>G.check(r,o,items()).length)||r.art.some(a=>G.artCheck(r,a,r.art).length)?'حفظنا أماكن القطع. راجع التعارضات في المخطط':wait.length ? `${wait.length === 1 ? 'قطعة' : wait.length + ' قطع'} في قائمة الانتظار مع السبب` : 'كل القطع في غرفتك'); };
+const open = m => { m.lines = (m.lines || []).filter(l => BY[l.pid] && l.q > 0).map(l => ({ ...l, pid: String(l.pid), q: Math.min(99, l.q | 0) })); want(m.lines.map(l => l.pid)); if (P && !P.example) { const k = m.key && m.key !== 'cart' && P.rooms.find(r => r.keys?.includes(m.key)); if (k) { show(k); return toast('هذا تصميمك نفسه، ما كررنا شي'); }
     if (m.key === 'cart') { let first = null; const more = []; for (const l of m.lines) { const r = P.rooms.find(r => r.id === l.src || (r.adopted || []).includes(l.k) && refs(r).some(x => x.from === l.k)); if (!r) { more.push(l); continue; } first ||= r; const n = refs(r).filter(x => l.src === r.id ? !x.from && x.pid === l.pid && (x.v || '') === l.v && !!x.later === !!l.later : x.from === l.k).reduce((a, x) => a + (x.qty || 1), 0); if (n && n < l.q) { P.cur = r.id; mark(); bring([{ ...l, iid: `${l.iid}:+${Date.now().toString(36)}`, q: l.q - n, k: l.src === r.id ? undefined : l.k }]); } } if (!more.length && first) { show(first); return toast('هذه قطعك، ما كررنا شي'); } m.lines = more; } }
-  if (!m.lines.length) return go(P?.rooms.length ? 'app' : 'home'); pend = m; const r = room(); if (!r || P.example || (m.key === 'cart' && !filled(r))) return land(false); const n = refs(r).length + r.items.filter(o => o.owned).length; go('app'); dlg(`<h2>عندك غرفة مفتوحة</h2><p>«${esc(r.name)}»${n ? ` فيها ${n} قطع` : ' بمقاساتك'}. وين نحط ${esc(m.name || 'القطع الجديدة')}؟</p><div class="stack"><button class="pri" data-a="in-this">أضفها لهذه الغرفة</button><button class="sec" data-a="in-new">ابدأ غرفة جديدة</button><button class="sec" data-a="in-x">إلغاء</button></div><p class="fine">غرفتك وصورها ومقاساتها تبقى مثل ما هي.</p>`); };
+  if (!m.lines.length && !m.lensKey) return go(P?.rooms.length ? 'app' : 'home'); pend = m; const r = room(); if (!r || P.example || (m.key === 'cart' && !filled(r))) return land(false); const n = refs(r).length + r.items.filter(o => o.owned).length; go('app');
+  if(sameStudio(m,r))return dlg(`<h2>عدّلت نفس التنسيق</h2><p>حدّث قطع التنسيق في «${esc(r.name)}» مع الاحتفاظ بمقاسات المخطّط والقطع المثبّتة، أو ضع التعديلات في غرفة جديدة.</p><div class="stack"><button class="pri" data-a="in-this">حدّث نفس التنسيق</button><button class="sec" data-a="in-new">ابدأ غرفة جديدة</button><button class="sec" data-a="in-x">إلغاء</button></div>`);
+  dlg(`<h2>عندك غرفة مفتوحة</h2><p>«${esc(r.name)}»${n ? ` فيها ${n} قطع` : ' بمقاساتك'}. وين نحط ${esc(m.name || 'القطع الجديدة')}؟</p><div class="stack"><button class="pri" data-a="in-this">أضفها لهذه الغرفة</button><button class="sec" data-a="in-new">ابدأ غرفة جديدة</button><button class="sec" data-a="in-x">إلغاء</button></div><p class="fine">غرفتك وصورها ومقاساتها تبقى مثل ما هي.</p>`); };
 
 const anchorAt = c => Number.isFinite(c.x)&&Number.isFinite(c.y)?{x:Math.round(c.x),y:Math.round(c.y),r:Number.isFinite(c.a)?c.a%360:0}:null;
 const roomDialog = edit => {

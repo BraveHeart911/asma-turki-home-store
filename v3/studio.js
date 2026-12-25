@@ -28,6 +28,11 @@ const paint = () => { const el = $('#so'); if (!el) return; const B = base(), ma
   const t = totalS(), cap = S.cap, it = S.items.find(i => i.iid === sel), tray = S.items.filter(i => !P(i.pid).cu);
   $('#so-t').innerHTML = `<b id="so-sum">${sar(t)} ر.س</b><span>${nOf(S.items.length, 'مخدة وحدة', 'مخدتان', 'مخدات')}${cap ? (t > cap ? `، <span class="bad">فوق ميزانيتك بـ ${sar(t - cap)}</span>` : `، <span class="ok">باقي ${sar(cap - t)} قبل الشحن</span>`) : ''}</span>`;
   if($('#so-buy'))$('#so-buy').innerHTML=B.own?'صورتك على جهازك فقط.':`<div class="sopick"><a class="u" href="#p-${B.p.id}">${BaytSalon.name(B.p)} · ${sar(B.p.price)} ر.س</a><button class="btn l" data-a="so-own" aria-pressed="${!!S.buy}">${S.buy?'استبعد الكنبة':'أضف الكنبة للتنسيق'}</button></div>`;
+  const visible = S.items.filter(i => P(i.pid).cu);
+  const tools = $('#so-quick');
+  tools.querySelector('[data-a="so-dup"]').disabled = !it || !can(P(it.pid)) || marks || off0;
+  tools.querySelector('[data-a="so-del"]').disabled = !it || it.pin || marks || off0;
+  tools.querySelector('[data-a="so-spread"]').disabled = visible.length < 2 || visible.every(i=>i.pin) || marks || off0;
   $('#so-n').textContent = label(B); $('#so-u').disabled = !past.length; $('#so-ba').setAttribute('aria-pressed', off0); $('#so-ba').textContent = off0 ? 'رجّع المخدات' : 'شوفها بدون مخدات';
   $('#so-m').hidden = !marks; $('#so-l').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.look));
   $('#so-tray').innerHTML = tray.length ? `<h3>ما نقدر نركّبها على الصورة</h3><div class="tray">${tray.map(i => { const p = P(i.pid); return `<figure>${im(p.img, p.t)}<figcaption><b><bdi>${esc(p.t)}</bdi></b><br>${p.noCut || (p.w ? 'ما عندنا صورة مفرّغة لها' : 'مقاسها غير منشور، وما عندنا صورة مفرّغة لها')}</figcaption></figure>`; }).join('')}</div>` : '';
@@ -36,28 +41,115 @@ const paint = () => { const el = $('#so'); if (!el) return; const B = base(), ma
   $('#so-add').innerHTML=(!B.own&&S.buy)?'أضف الكل · '+sar(t+B.p.price)+' ر.س':'أضف المخدات للسلة';$('#so-add').disabled = !(S.buy&&!B.own)&&!S.items.some(i => P(i.pid).stock === 'in'); look($('#main')); };
 const advice = t => { if (!S.cap || t <= S.cap) return ''; const r = C.fit(S.items, S.cap, X.db(), p => can(p)); if (!r.changes.length) return `<div class="tip"><b>ما لقينا تبديلًا يوصل ميزانيتك</b><p>ناقصك ${sar(r.shortfall)} ر.س${r.pinned ? '. فكّ تثبيت مخدة أو ارفع الميزانية' : '. ارفع الميزانية أو شيل مخدة'}.</p></div>`;
   T.fix = r.changes; return `<div class="tip"><b>${r.changes.length === 1 ? 'تبديل واحد يكفي' : `أقل حل: ${nOf(r.changes.length, '', 'تبديلين', 'تبديلات')}`}</b>${r.changes.map(c => { const a = P(c.from), b = P(c.to), k = C.like(a, b); return `<div class="sw2">${im(a.cu, a.t)}<span aria-hidden="true">←</span>${im(b.cu, b.t)}<p><bdi>${esc(b.t)}</bdi> ${size(b)} بدل ${size(a)}. ${k === 0 ? 'نفس النقشة بمقاس أصغر' : k < 16 ? 'نفس اللون الأساسي' : k < 40 ? 'لون مشترك' : 'أقرب مقاس متوفر'}، وتوفّر ${sar(a.price - b.price)} ر.س.</p></div>`; }).join('')}<p>المجموع يصير <b>${sar(r.next)} ر.س</b>، ويبقى ${sar(r.left)} قبل الشحن. المثبّت ومكان كل مخدة ما يتغير.</p><button class="btn" data-a="so-fix">طبّق التبديل</button></div>`; };
-const edit = i => { const p = P(i.pid), F = X.db().filter(q => q.g && q.g === p.g && can(q)).sort((a, b) => a.w - b.w), n = S.items.indexOf(i); return `<div class="tb"><b><bdi>${esc(p.t)}</bdi></b><div class="chips"><button data-a="so-pin" data-v="${i.iid}" aria-pressed="${i.pin}">${i.pin ? 'فكّ التثبيت' : 'ثبّتها'}</button><button data-a="so-swap" ${i.pin ? 'disabled' : ''}>بدّلها</button>${F.length > 1 ? F.map(q => `<button data-a="so-size" data-v="${q.id}" aria-pressed="${q === p}" ${i.pin && q !== p ? 'disabled' : ''}>${cm(q.w)}×${cm(q.h)}</button>`).join('') : ''}<button data-a="so-nx" data-v="1" aria-label="حرّكها يمين">يمين</button><button data-a="so-nx" data-v="-1" aria-label="حرّكها يسار">يسار</button><button data-a="so-z" data-v="1" ${n === S.items.length - 1 ? 'disabled' : ''}>قدّمها</button><button data-a="so-z" data-v="-1" ${n === 0 ? 'disabled' : ''}>رجّعها ورا</button><button data-a="so-dup">زد وحدة مثلها</button><button data-a="so-del">شيلها</button></div>${mode === 'swap' && !i.pin ? `<div class="alts">${C.alts(p, X.db(), can).slice(0, 16).map(({ q }) => `<button data-a="so-to" data-v="${q.id}">${im(q.cu, q.t)}<b><bdi>${esc(q.t)}</bdi></b><span>${cm(q.w)}×${cm(q.h)}</span><span>${sar(q.price)} (<bdi dir="ltr">${q.price >= p.price ? '+' : '−'}${sar(Math.abs(q.price - p.price))}</bdi>)</span></button>`).join('')}</div>` : ''}</div>`; };
+const edit = i => { const p = P(i.pid), F = X.db().filter(q => q.g && q.g === p.g && can(q)).sort((a, b) => a.w - b.w), n = S.items.indexOf(i); return `<div class="tb"><b><bdi>${esc(p.t)}</bdi></b><div class="chips"><button data-a="so-pin" data-v="${i.iid}" aria-pressed="${i.pin}">${i.pin ? 'فكّ التثبيت' : 'ثبّتها'}</button><button data-a="so-swap" ${i.pin ? 'disabled' : ''}>بدّلها</button>${F.length > 1 ? F.map(q => `<button data-a="so-size" data-v="${q.id}" aria-pressed="${q === p}" ${i.pin && q !== p ? 'disabled' : ''}>${cm(q.w)}×${cm(q.h)}</button>`).join('') : ''}<button data-a="so-nx" data-v="1" aria-label="حرّكها يمين" ${i.pin?'disabled':''}>يمين</button><button data-a="so-nx" data-v="-1" aria-label="حرّكها يسار" ${i.pin?'disabled':''}>يسار</button><button data-a="so-z" data-v="1" ${n === S.items.length - 1 ? 'disabled' : ''}>قدّمها</button><button data-a="so-z" data-v="-1" ${n === 0 ? 'disabled' : ''}>رجّعها ورا</button></div>${mode === 'swap' && !i.pin ? `<div class="alts">${C.alts(p, X.db(), can).slice(0, 16).map(({ q }) => `<button data-a="so-to" data-v="${q.id}">${im(q.cu, q.t)}<b><bdi>${esc(q.t)}</bdi></b><span>${cm(q.w)}×${cm(q.h)}</span><span>${sar(q.price)} (<bdi dir="ltr">${q.price >= p.price ? '+' : '−'}${sar(Math.abs(q.price - p.price))}</bdi>)</span></button>`).join('')}</div>` : ''}</div>`; };
 Object.assign(act, {
   'so-sel': v => { sel = sel === v ? null : v; mode = ''; paint(); }, 'so-pin': v => put(() => { const i = S.items.find(x => x.iid === v); i.pin = !i.pin; }), 'so-swap': () => { mode = mode === 'swap' ? '' : 'swap'; paint(); },
-  'so-to': v => { mode = ''; put(() => { S.items.find(i => i.iid === sel).pid = v; S.look = ''; }); }, 'so-size': v => put(() => { S.items.find(i => i.iid === sel).pid = v; }), 'so-nx': v => put(() => { const i = S.items.find(x => x.iid === sel); i.x = clamp(i.x + v * .02, .02, .98); }),
-  'so-z': v => put(() => { const n = S.items.findIndex(i => i.iid === sel), [i] = S.items.splice(n, 1); S.items.splice(clamp(n + +v, 0, S.items.length), 0, i); }), 'so-dup': () => { const i = S.items.find(x => x.iid === sel), n = { ...clone(i), iid: uid(), pin: false, x: clamp(i.x + .09, .02, .98) }; put(() => S.items.push(n)); sel = n.iid; paint(); toast('زدنا وحدة بنفس المقاس'); },
-  'so-del': () => { const v = sel; sel = null; put(() => { S.items = S.items.filter(i => i.iid !== v); }); }, 'so-undo': () => { if (!past.length) return; S = JSON.parse(past.pop()); keep('sofa', S); if (!S.items.some(i => i.iid === sel)) sel = null; paint(); }, 'so-ba': () => { off0 = !off0; paint(); },
-  'so-look': v => { const L = LOOKS[v]; put(() => { const pin = S.items.filter(i => i.pin), B = base(), free = L[2].filter(([pid, t]) => can(P(pid)) && !pin.some(i => Math.abs(i.x - slot(B, t)[0]) < .1)).slice(0, Math.max(0, L[2].length - pin.length)); const old = S.items.filter(i => !i.pin); S.items = [...pin, ...free.map(([pid, t]) => { const k = old.findIndex(o => o.pid === pid), n = place(pid, t); if (k >= 0) n.iid = old.splice(k, 1)[0].iid; return n; })]; S.look = v; }); sel = null; mode = ''; paint(); },
+  'so-to': v => { mode = ''; put(() => { S.items.find(i => i.iid === sel).pid = v; S.look = ''; }); }, 'so-size': v => put(() => { S.items.find(i => i.iid === sel).pid = v; }), 'so-nx': v => put(() => { const i = S.items.find(x => x.iid === sel); if (!i || i.pin) return; i.x = clamp(i.x + v * .02, .02, .98); }),
+  'so-z': v => put(() => { const n = S.items.findIndex(i => i.iid === sel), [i] = S.items.splice(n, 1); S.items.splice(clamp(n + +v, 0, S.items.length), 0, i); }), 'so-dup': () => { const i = S.items.find(x => x.iid === sel); if(i) insertCushion(i.pid); },
+  'so-more': pid => insertCushion(pid), 'so-spread': spreadCushions, 'so-rail': v => railPage(+v),
+  'so-del': () => { const v = sel, i = S.items.find(x => x.iid === v); if(!i || i.pin) return; mode = ''; put(() => { S.items = S.items.filter(i => i.iid !== v); sel = S.items.at(-1)?.iid || null; S.look = ''; }); }, 'so-undo': () => { if (!past.length) return; S = JSON.parse(past.pop()); keep('sofa', S); if (!S.items.some(i => i.iid === sel)) sel = null; paint(); }, 'so-ba': () => { off0 = !off0; paint(); },
+  'so-look': v => { off0 = false; const L = LOOKS[v]; put(() => { const pin = S.items.filter(i => i.pin), B = base(), free = L[2].filter(([pid, t]) => can(P(pid)) && !pin.some(i => Math.abs(i.x - slot(B, t)[0]) < .1)).slice(0, Math.max(0, L[2].length - pin.length)); const old = S.items.filter(i => !i.pin); S.items = [...pin, ...free.map(([pid, t]) => { const k = old.findIndex(o => o.pid === pid), n = place(pid, t); if (k >= 0) n.iid = old.splice(k, 1)[0].iid; return n; })]; S.look = v; }); sel = S.items.at(-1)?.iid || null; mode = ''; paint(); },
   'so-fix': () => { const F = T.fix || []; put(() => { for (const c of F) { const i = S.items.find(x => x.iid === c.iid); if (i && !i.pin && i.pid === c.from) i.pid = c.to; } }); toast('بدّلناها. تقدر تتراجع'); },
   'so-add': () => { sync([{ id: S.id, name: 'تنسيق كنبتك', rev: S.rev, lines: S.items.map(i => ({ iid: i.iid, pid: i.pid, v: '', qty: 1, state: 'buy' })).concat(!base().own&&S.buy?[{iid:'sofa',pid:base().p.id,v:'',qty:1,state:'buy'}]:[]) }]); },
   'so-own':()=>put(()=>{S.buy=!S.buy}), 'so-base': v => { mode = ''; put(() => { const a = base(); S.base = v;S.buy=false; const b = base(); move(a, b); }); }, 'so-mark': () => { mode = 'mark'; paint(); }, 'so-ok': () => { mode = ''; const w = num($('#so-w').value) * 10; if (w && (w < 600 || w > 6000)) return toast('عرض الكنبة من 60 إلى 600 سم'); put(() => { S.mm = w || 0; S.angled = $('#so-an').checked; }); },
   'so-forget': async () => { await disk('readwrite', s => s.delete('photo')); photo = null; put(() => { const a = base(); S.base = SOFAS[0]; S.ends = null; S.mm = 0; move(a, base()); }); toast('حذفنا الصورة من جهازك'); },
-  'so-in': () => { shut(); const p = P(want); put(() => S.items.push(place(want, free()))); sel = S.items.at(-1).iid; paint(); toast(`حطينا ${p.t}`); }, 'so-new': () => { shut(); put(() => { const o = S; S = { ...blank(), base: o.base, ends: o.ends, mm: o.mm, angled: o.angled, cap: o.cap }; S.items = [place(want, .5)]; }); sel = null; paint(); toast('بدأنا ترتيبًا جديدًا. زر تراجع يرجّع السابق'); }, 'so-x': () => { shut(); paint(); }
+  'so-in': () => { shut(); const p = P(want); insertCushion(want,true); toast(`حطينا ${p.t}`); }, 'so-new': () => { shut(); put(() => { const o = S; S = { ...blank(), base: o.base, ends: o.ends, mm: o.mm, angled: o.angled, cap: o.cap }; S.items = [place(want, .5)]; }); sel = null; paint(); toast('بدأنا ترتيبًا جديدًا. زر تراجع يرجّع السابق'); }, 'so-x': () => { shut(); paint(); }
 });
-const free = () => [.5, .2, .8, .35, .65].find(t => !S.items.some(i => Math.abs(i.x - slot(base(), t)[0]) < .08)) ?? .5;
+/* Fill the widest remaining space without changing a previous choice. If the
+   sofa is full, layer a new row and keep every cushion separately selectable. */
+function nextPlace(pid, B = base(), taken = S.items) {
+  const item = place(pid, .5), w = P(pid).w, span = Math.max(1, B.mm);
+  const pad = clamp(w / span * .48, .13, .33), edge = 1 - pad;
+  const others = taken.filter(i => P(i.pid)?.cu);
+  if (!others.length) return item;
+  const k = Math.max(.01, Math.abs(B.ends[1][0] - B.ends[0][0]));
+  const options = Array.from({length: 101}, (_, j) => pad + (edge - pad) * j / 100);
+  let score = -Infinity;
+  for (const t of options) {
+    const [x,y] = slot(B,t);
+    for (const offset of [0, .075, -.065, .145]) {
+      const y1 = clamp(y + offset * k, .09, .97);
+      const clearance = Math.min(...others.map(i =>
+        Math.hypot(x-i.x, (y1-i.y) * B.H / B.W) * span / k / ((P(i.pid).w + w) / 2)));
+      const quality = clearance - Math.abs(offset) * (others.length < 4 ? 3 : .55);
+      if (quality > score) {score = quality;item.x = x; item.y = y1}
+    }
+  }
+  return item;
+}
+function insertCushion(pid, trayOK = false) {
+  const p = P(pid);
+  if (!p || p.kind !== 'cushion' || (!trayOK && !can(p))) return;
+  const added = p.cu ? nextPlace(pid) : place(pid, .5);
+  off0 = false;
+  if (mode !== 'mark') mode = '';
+  sel = added.iid;
+  put(() => { S.look = ''; S.items.push(added); });
+}
+function spreadCushions() {
+  const B = base(), shown = S.items.filter(i => P(i.pid)?.cu);
+  if (shown.length < 2 || !shown.some(i => !i.pin)) return;
+  put(() => {
+    const fixed = shown.filter(i => i.pin), moving = shown.filter(i => !i.pin).sort((a,b) => a.x - b.x);
+    const maxW = Math.max(...shown.map(i => P(i.pid).w));
+    const pad = clamp(maxW / B.mm * .46, .12, .30);
+    const rows = Math.max(1, Math.ceil(shown.length / Math.max(4,Math.round(B.mm / (maxW*.68)))));
+    const spots = [];
+    for (let r = 0; r < rows; r++) {
+      const n = Math.floor(shown.length / rows) + (r < shown.length % rows ? 1 : 0);
+      for (let j = 0; j < n; j++) {
+        const [x,y] = slot(B, n === 1 ? .5 : pad + (1-2*pad)*j/(n-1));
+        spots.push({x,y:clamp(y + r / Math.max(1,rows-1)*.095,.08,.97)});
+      }
+    }
+    for (const i of fixed) {
+      const distance = p => Math.hypot(p.x-i.x,p.y-i.y);
+      spots.splice(spots.indexOf(spots.reduce((best,p) => distance(p)<distance(best)?p:best)),1);
+    }
+    moving.forEach((i,n) => Object.assign(i, spots[n]));
+  });
+}
+function palette() {
+  const color = $('#so-col').value, query = $('#so-query').value.trim().toLowerCase();
+  const options = X.db().filter(p => p.kind === 'cushion' && can(p) &&
+    (!color || p.col?.includes(color)) && (!query || [p.t,p.name,cm(p.w),cm(p.h)].join(' ').toLowerCase().includes(query)));
+  const rail = $('#so-rail');
+  rail.innerHTML = options.map(p => `<button type="button" data-a="so-more" data-v="${p.id}" aria-label="أضف ${esc(p.t)} ${size(p)} مقابل ${sar(p.price)} ر.س">${im(p.cu,'')}<span class="so-plus" aria-hidden="true">＋</span><bdi>${esc(p.t)}</bdi><span><bdi dir="ltr">${cm(p.w)} × ${cm(p.h)}</bdi> سم</span><strong>${sar(p.price)} ر.س</strong></button>`).join('') || '<p class="fine">جرّب اسمًا أو لونًا آخر.</p>';
+  rail.scrollLeft = 0;
+  $('#so-found').textContent = options.length + ' خيار';
+  look(rail);
+}
+function railPage(sign) {
+  const rail = $('#so-rail');
+  rail.scrollBy({left:sign*Math.max(100,rail.clientWidth*.88),behavior:calm?'auto':'smooth'});
+}
 /* keep every cushion at the same spot along the sofa when the picture changes */
 const move = (a, b) => { const [p, q] = [slot(a, 0), slot(a, 1)], h = (q[0] - p[0]) || 1; for (const i of S.items) { const t = (i.x - p[0]) / h, y0 = slot(a, t)[1], n = slot(b, t); i.x = clamp(n[0], .02, .98); i.y = clamp(n[1] + (i.y - y0), .05, 1); } };
 const takePhoto = async f => { try { const i = new Image(); i.src = URL.createObjectURL(f); await i.decode(); const k = Math.min(1, 1500 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .88)); URL.revokeObjectURL(i.src); photo = { url: URL.createObjectURL(b), w: c.width, h: c.height }; disk('readwrite', s => s.put({ blob: b, w: c.width, h: c.height }, 'photo')); mode = 'mark'; put(() => { const a = base(); S.base = 'photo';S.buy=false; S.ends = null; S.mm = 0; S.angled = false; move(a, base()); }); $('#so').scrollIntoView({ block: 'start' }); } catch { toast('ما قدرنا نفتح الصورة. اختياراتك باقية'); } };
-T.sofa = { html: () => `${crumb('المخدات على كنبتك')}<div class="stu"><div class="scn"><div id="so"></div><div class="mk" id="so-m" hidden><p><b>حط النقطتين على طرفي الكنبة عند مستوى المقعد</b></p><div class="row"><label>عرض الكنبة (اختياري) <input id="so-w" inputmode="decimal" placeholder="سم" value=""></label><label><input type="checkbox" id="so-an"> الصورة مائلة</label><button class="btn" data-a="so-ok">تم</button></div></div><div class="tot2"><div id="so-t" role="status"></div><button class="btn" id="so-add" data-a="so-add">أضفها للسلة</button></div></div>
-<div class="pan"><h1>المخدات على كنبتك</h1><p class="fine" id="so-n"></p><div class="chips lk" id="so-l">${Object.entries(LOOKS).map(([k, [n, d]]) => `<button data-a="so-look" data-v="${k}"><b>${n}</b><span>${d}</span></button>`).join('')}</div><div class="row"><label class="cap">ميزانية المخدات <input id="so-c" inputmode="decimal" placeholder="مثلاً 750" value="${S.cap ? S.cap / 100 : ''}"> ر.س</label><button class="u" id="so-u" data-a="so-undo">تراجع</button><button class="u" id="so-ba" data-a="so-ba"></button></div><div id="so-f" role="status"></div><div id="so-e"></div><div id="so-tray"></div><h2>المختار</h2><div id="so-r"></div>
+T.sofa = { html: () => `${crumb('المخدات على كنبتك')}<div class="stu"><div class="scn"><div id="so"></div>
+<div id="so-quick" aria-label="تعديل المخدات"><button data-a="so-dup">＋ كرّرها</button><button data-a="so-spread">وزّعها</button><button data-a="so-del">حذف</button><button id="so-u" data-a="so-undo">تراجع</button></div>
+<div class="mk" id="so-m" hidden><p><b>حط النقطتين على طرفي الكنبة عند مستوى المقعد</b></p><div class="row"><label>عرض الكنبة (اختياري) <input id="so-w" inputmode="decimal" placeholder="سم" value=""></label><label><input type="checkbox" id="so-an"> الصورة مائلة</label><button class="btn" data-a="so-ok">تم</button></div></div><div class="tot2"><div id="so-t" role="status"></div><button class="btn" id="so-add" data-a="so-add">أضفها للسلة</button></div></div>
+<div class="pan"><h1>المخدات على كنبتك</h1>
+<section id="so-catalog" aria-label="أضف مخدة">
+<div class="so-head"><b>أضف مخدة</b><span id="so-found" role="status"></span><button data-a="so-rail" data-v="1" aria-label="المخدات السابقة">→</button><button data-a="so-rail" data-v="-1" aria-label="المخدات التالية">←</button></div>
+<div class="so-search"><input id="so-query" type="search" placeholder="اسم أو مقاس" aria-label="ابحث عن مخدة بالاسم أو المقاس"><select id="so-col" aria-label="لون المخدة"><option value="">كل الألوان</option>${Object.entries(COL).map(([key,[name]]) => `<option value="${key}">${esc(name)}</option>`).join('')}</select></div>
+<div id="so-rail"></div><p class="fine">اضغط على أي صورة لإضافة مخدة، وكرّر الضغط لزيادة العدد. اسحب كل مخدة إلى مكانها على الكنبة.</p>
+</section>
+<div id="so-e"></div><div id="so-tray"></div><p class="fine" id="so-n"></p>
+<h2>تنسيقات جاهزة</h2><p class="fine">اختيار تنسيق يستبدل المخدات غير المثبّتة.</p><div class="chips lk" id="so-l">${Object.entries(LOOKS).map(([k, [n, d]]) => `<button data-a="so-look" data-v="${k}"><b>${n}</b><span>${d}</span></button>`).join('')}</div><div class="row"><label class="cap">ميزانية المخدات <input id="so-c" inputmode="decimal" placeholder="مثلاً 750" value="${S.cap ? S.cap / 100 : ''}"> ر.س</label><button class="u" id="so-ba" data-a="so-ba"></button></div><div id="so-f" role="status"></div><h2>المختار</h2><div id="so-r"></div>
 <h2>الكنبة في الصورة</h2><div id="so-buy"></div><div class="row bases"><label class="btn l">صوّر كنبتك أو اختر صورة<input type="file" accept="image/*" id="so-p" hidden></label>${SOFAS.map(i => `<button data-a="so-base" data-v="${i}">${`<img src="../site/h/s/${i}.webp" alt="" loading="lazy">`}<span>${esc(P(i).t)}</span></button>`).join('')}</div><p class="fine">صورة من الأمام وبإضاءة واضحة تعطي أقرب نتيجة. صورتك تبقى في متصفحك وما نرفعها. <button class="u" data-a="so-mark" id="so-mk">عدّل طرفي الكنبة</button> <button class="u" data-a="so-forget">احذف صورتي</button></p></div></div>`,
-  mount: pid => { mode = ''; off0 = false; const p = P(pid); past = past || []; if (S.items.some(i => !P(i.pid))) S.items = S.items.filter(i => P(i.pid)); if (p?.kind === 'cushion' && !S.items.some(i => i.pid === pid)) { if (!S.items.length) { S.items = [place(pid, .5)]; S.rev++; keep('sofa', S); } else { want = pid; paint(); dlg(`<h2>عندك ترتيب محفوظ</h2><p>فيه ${nOf(S.items.length, 'مخدة وحدة', 'مخدتان', 'مخدات')}. وش نسوي بـ <bdi>${esc(p.t)}</bdi>؟</p><div class="stack"><button class="btn" data-a="so-in">أضفها لترتيبي</button><button class="btn l" data-a="so-new">ابدأ ترتيبًا جديدًا</button><button class="u" data-a="so-x">إلغاء</button></div>`); } } paint(); const el = $('#so');
-    let d = null; const at = e => { const b = $('#sv').getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
+  mount: pid => { mode = ''; off0 = false; const p = P(pid); past = past || []; if (S.items.some(i => !P(i.pid))) S.items = S.items.filter(i => P(i.pid)); if (p?.kind === 'cushion' && !S.items.some(i => i.pid === pid)) { if (!S.items.length) { S.items = [place(pid, .5)]; S.rev++; keep('sofa', S); } else { want = pid; paint(); dlg(`<h2>عندك ترتيب محفوظ</h2><p>فيه ${nOf(S.items.length, 'مخدة وحدة', 'مخدتان', 'مخدات')}. وش نسوي بـ <bdi>${esc(p.t)}</bdi>؟</p><div class="stack"><button class="btn" data-a="so-in">أضفها لترتيبي</button><button class="btn l" data-a="so-new">ابدأ ترتيبًا جديدًا</button><button class="u" data-a="so-x">إلغاء</button></div>`); } }
+    sel = S.items.find(i => i.pid === pid)?.iid || S.items.at(-1)?.iid || null;
+    $('#so-query').oninput = $('#so-col').onchange = palette;
+    palette(); paint(); const el = $('#so');
+    let d = null; const at = e => { const svg = $('#sv'), ctm = svg.getScreenCTM?.();
+      if (ctm && typeof DOMPoint === 'function') {
+        const v = new DOMPoint(e.clientX,e.clientY).matrixTransform(ctm.inverse()), B=base();
+        return [v.x/B.W,v.y/B.H];
+      }
+      const b = svg.getBoundingClientRect();
+      return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height];
+    };
     el.onpointerdown = e => { const g = e.target.closest('.cu'), h = e.target.closest('.end'), q = at(e); if (mode === 'mark') { const B = base(), n = h ? +h.dataset.e : Math.hypot(q[0] - B.ends[0][0], q[1] - B.ends[0][1]) < Math.hypot(q[0] - B.ends[1][0], q[1] - B.ends[1][1]) ? 0 : 1; if (!B.own) return; S.ends = clone(B.ends); d = { e: n }; el.setPointerCapture(e.pointerId); S.ends[n] = q.map(v => clamp(v, .01, .99)); return paint(); } if (!g) return; const i = S.items.find(x => x.iid === g.dataset.i); d = { i, q, x: i.x, y: i.y, b: JSON.stringify(S) }; el.setPointerCapture(e.pointerId); };
     el.onpointermove = e => { if (!d) return; const q = at(e); if (d.e !== undefined) { S.ends[d.e] = q.map(v => clamp(v, .01, .99)); return paint(); } if (!d.m && Math.hypot(q[0] - d.q[0], q[1] - d.q[1]) < .012) return; if (d.i.pin) return; d.m = 1; d.i.x = clamp(d.x + q[0] - d.q[0], .02, .98); d.i.y = clamp(d.y + q[1] - d.q[1], .08, 1); const n = el.querySelector(`[data-i="${d.i.iid}"]`), B = base(); n?.setAttribute('transform', `translate(${(d.i.x - d.x) * B.W} ${(d.i.y - d.y) * B.H})`); };
     el.onpointerup = el.onpointercancel = e => { if (!d) return; const k = d; d = null; if (k.e !== undefined) { keep('sofa', S); return; } if (k.m) { past.push(k.b); sel = k.i.iid; S.rev++; keep('sofa', S); } else if (e.type === 'pointerup') { sel = sel === k.i.iid ? null : k.i.iid; if (k.i.pin && sel) toast('مثبّتة في مكانها. فكّ التثبيت عشان تحرّكها'); } paint(); };
